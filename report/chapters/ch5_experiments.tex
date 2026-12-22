@@ -1,0 +1,33 @@
+\section{Experiments and Results}
+\label{sec:experiments}
+
+\textit{Chương này trình bày thiết lập thực nghiệm và kết quả đánh giá định lượng lẫn định tính của hệ thống trên CPU cục bộ. Mục~\ref{sec:exp-setup} mô tả môi trường phần cứng, bộ ảnh kiểm thử và cấu hình thí nghiệm. Mục~\ref{sec:exp-calib} đối chiếu sai số giữa hai chế độ hiệu chuẩn tỉ lệ. Mục~\ref{sec:exp-fit-warp} so sánh trực quan và định lượng giữa chế độ kéo giãn và chế độ giữ tỉ lệ thật qua các cỡ áo S, M, L, XL cùng ba thuật toán biến đổi hình học. Mục~\ref{sec:exp-blend-perf} đánh giá các phương pháp trộn ảnh theo Seam Energy và phân tích độ trễ từng mô-đun để ước lượng FPS. Cuối cùng, Mục~\ref{sec:exp-limitations} phân tích các ca lỗi và hạn chế hiện tại.}
+
+% ===========================================================================
+\subsection{\textbf{Experimental Setup}}
+\label{sec:exp-setup}
+% TODO: Cấu hình máy chạy CPU, phiên bản Python/OpenCV/Ultralytics, mô tả bộ ảnh người + ảnh áo flat-lay + bảng thông số size thật.
+
+% ===========================================================================
+\subsection{\textbf{Calibration Accuracy: Height vs. Reference Card}}
+\label{sec:exp-calib}
+% TODO: Bảng và phân tích sai số quy đổi pixel-to-cm giữa Height-based và ATM Card so với số đo thật đo bằng thước dây.
+
+% ===========================================================================
+\subsection{\textbf{Fit Transparency and Warping Comparison}}
+\label{sec:exp-fit-warp}
+% TODO:
+% 1. Lưới ảnh so sánh Auto-Stretch vs True-Scale trên cùng người thử với các size S / M / L / XL + Fit Verdict.
+% 2. So sánh Affine vs Homography vs Delaunay Piecewise Affine (chất lượng hình học, alignment error, thời gian chạy).
+
+% ===========================================================================
+\subsection{\textbf{Blending Quality and Runtime Benchmark}}
+\label{sec:exp-blend-perf}
+% TODO:
+% 1. So sánh Direct vs Feathering vs Pyramid vs Poisson (+ Color Transfer) theo Seam Energy và quan sát hiện tượng lệch màu / ghosting.
+% 2. Bảng latency (ms) từng mô-đun và ước lượng FPS trên CPU.
+
+% ===========================================================================
+\subsection{\textbf{Failure Cases and Limitations}}
+\label{sec:exp-limitations}
+% TODO: Trình bày trung thực các ca lỗi: thẻ ATM bị chói/nghiêng/lệch mặt phẳng, nền ảnh áo phức tạp làm hỏng GrabCut, người đứng xoay nghiêng hoặc tay che thân, giới hạn 2D không mô phỏng nếp gấp vải 3D.

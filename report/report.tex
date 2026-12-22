@@ -1,0 +1,141 @@
+% 'draft' mode can be used to speed up compilation
+\documentclass[oneside,final]{hcmut-report}
+\usepackage{codespace}
+\graphicspath{{graphics/}}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\texttt{// #1}}}
+\usepackage{subcaption}
+\usepackage{tabularx}
+\usepackage{multirow}
+\floatname{algorithm}{Thuật toán}
+
+% Encodings & Symbols
+\usepackage{gensymb,textcomp}
+
+% Tables & Lists
+\usepackage{array,longtable,multicol,multirow,siunitx,tabularx}
+\usepackage{enumitem}
+
+% Graphics & Floats
+\usepackage{caption,float}
+\usepackage[export]{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% References
+\usepackage[nameinlink]{cleveref}
+
+% Report Metadata
+\coursename{Computer Vision (CO3057)}
+\reporttype{Project Report}
+\title{Size-Aware Local Virtual Try-On with True-Scale Calibration}
+\advisor{%
+  & Dr. Nguyễn Đức Dũng \\
+}
+\stuname{%
+  & Nguyễn Hữu Cầu & 2352129 \\
+}
+\reporttime{December 2026}
+
+\setlength{\emergencystretch}{3em}
+\AtBeginDocument{\counterwithin{lstlisting}{section}}
+
+\begin{document}
+\coverpage
+
+% ----------------------------------------------------------------------
+% ABSTRACT (Unnumbered, excluded from Table of Contents)
+% ----------------------------------------------------------------------
+\pagenumbering{gobble}
+
+\section*{\centering Abstract}
+% TODO: Viết hoàn chỉnh sau khi chốt số liệu thực nghiệm ở Chương 5.
+% Bám sát cấu trúc: bài toán thực tế -> hạn chế của VTON kéo giãn -> giải pháp True-Scale + Dual Calibration + Privacy-by-Design -> phạm vi hiện thực (Static Image MVP) -> số liệu đo đạc chính -> định hướng webcam real-time.
+\textit{[Bản khung chờ cập nhật sau khi hoàn tất thực nghiệm Chương~\ref{sec:experiments}.]}
+
+% ----------------------------------------------------------------------
+% TABLE OF CONTENTS / FIGURES / TABLES (Roman numerals: i, ii, ...)
+% ----------------------------------------------------------------------
+\clearpage
+\pagenumbering{roman}
+\tableofcontents
+
+\clearpage
+\listoffigures
+\addcontentsline{toc}{section}{List of Figures}
+
+\clearpage
+\listoftables
+\addcontentsline{toc}{section}{List of Tables}
+
+% ----------------------------------------------------------------------
+% MAIN CHAPTERS (Arabic numerals: 1, 2, 3, ...)
+% ----------------------------------------------------------------------
+\clearpage
+\pagenumbering{arabic}
+\input{chapters/ch1_introduction}
+
+\clearpage
+\input{chapters/ch2_background}
+
+\clearpage
+\input{chapters/ch3_method}
+
+\clearpage
+\input{chapters/ch4_implementation}
+
+\clearpage
+\input{chapters/ch5_experiments}
+
+\clearpage
+\input{chapters/ch6_conclusion}
+
+% ----------------------------------------------------------------------
+% REFERENCES
+% ----------------------------------------------------------------------
+\clearpage
+\begin{thebibliography}{99}
+
+\bibitem[Szeliski(2022)]{szeliski2022cv}
+R.~Szeliski,
+``Computer Vision: Algorithms and Applications,''
+2nd~ed., Springer, 2022.
+
+\bibitem[Bradski(2000)]{bradski2000opencv}
+G.~Bradski,
+``The OpenCV Library,''
+\textit{Dr. Dobb's Journal of Software Tools}, 2000.
+
+\bibitem[Reinhard et al.(2001)]{reinhard2001color}
+E.~Reinhard, M.~Ashikhmin, B.~Gooch, and P.~Shirley,
+``Color Transfer between Images,''
+\textit{IEEE Computer Graphics and Applications}, vol.~21, no.~5, pp.~34--41, 2001.
+
+\bibitem[P\'erez et al.(2003)]{perez2003poisson}
+P.~P\'erez, M.~Gangnet, and A.~Blake,
+``Poisson Image Editing,''
+\textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~22, no.~3, pp.~313--318, 2003.
+
+\bibitem[Rother et al.(2004)]{rother2004grabcut}
+C.~Rother, V.~Kolmogorov, and A.~Blake,
+``GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts,''
+\textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~23, no.~3, pp.~309--314, 2004.
+
+\bibitem[Jocher et al.(2023)]{jocher2023yolov8}
+G.~Jocher, A.~Chaurasia, and J.~Qiu,
+``Ultralytics YOLOv8,''
+2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+
+% TODO: Bổ sung thêm tài liệu tham khảo (Burt & Adelson 1983 Pyramid Blending, ISO/IEC 7810, bài báo VTON liên quan) khi viết Chương 2 và 3.
+
+\end{thebibliography}
+
+% ----------------------------------------------------------------------
+% APPENDICES
+% ----------------------------------------------------------------------
+\clearpage
+\appendix
+\input{chapters/appendix_a_code}
+
+\end{document}

@@ -1,0 +1,39 @@
+\section{Proposed Methodology and System Design}
+\label{sec:method}
+
+\textit{Chương này chuyển hóa các mục tiêu ở Chương~\ref{sec:intro} và nền tảng ở Chương~\ref{sec:background} thành thiết kế kỹ thuật hoàn chỉnh. Mục~\ref{sec:requirements} phân tích yêu cầu chức năng, phi chức năng, nguyên tắc bảo mật cục bộ và bộ thước đo đánh giá. Mục~\ref{sec:formulation} hình thức hóa cơ chế hiệu chuẩn tỉ lệ kép, phép tính độ vừa vặn và sự khác biệt giữa biến đổi kéo giãn với biến đổi giữ tỉ lệ thật. Cuối cùng, Mục~\ref{sec:design} trình bày kiến trúc bảy mô-đun và luồng dữ liệu của hệ thống.}
+
+% ===========================================================================
+\subsection{\textbf{Requirements Analysis}}
+\label{sec:requirements}
+
+\subsubsection{Functional Requirements}
+% TODO: Liệt kê các nhóm chức năng chính gắn với từng mục tiêu.
+
+\subsubsection{Non-Functional Requirements and Privacy-by-Design}
+% TODO: 100% Local CPU, không gọi API ngoài, xử lý in-memory, không ghi ảnh gốc người dùng xuống đĩa, thiết kế mô-đun dễ hoán đổi thuật toán.
+
+\subsubsection{Data Requirements and Constraints}
+% TODO: Định dạng ảnh người đứng, ảnh áo flat-lay, bảng thông số size S/M/L/XL (JSON), giả định chụp thẳng mặt phẳng cơ thể.
+
+\subsubsection{Evaluation Criteria}
+\label{sec:evaluation}
+% TODO: Bảng ánh xạ thước đo: Calibration Error (cm/%), Seam Energy, Alignment Error, Latency (ms/stage) & FPS, Fit Consistency.
+
+% ===========================================================================
+\subsection{\textbf{Problem Formulation}}
+\label{sec:formulation}
+
+\subsubsection{Dual Scale Calibration: Height-Based vs. Reference Card}
+% TODO: Công thức quy đổi pixel-to-cm theo chiều cao nhập tay và theo thẻ chuẩn ISO/IEC 7810 ID-1 (8.56 cm x 5.398 cm, tỉ lệ cạnh ~1.586).
+
+\subsubsection{Fit Ratio and Fit Verdict}
+% TODO: Công thức chênh lệch kích thước áo vs số đo cơ thể -> phân loại Too Tight / Slim Fit / Regular Fit / Oversized và vùng cảnh báo.
+
+\subsubsection{Auto-Stretch Baseline vs. True-Scale Warping}
+% TODO: Hình thức hóa ma trận biến đổi đích giữa mode auto_stretch (ép khớp vai/hông) và mode true_scale (giữ đúng kích thước cm quy đổi ra pixel).
+
+% ===========================================================================
+\subsection{\textbf{System Architecture and Pipeline Design}}
+\label{sec:design}
+% TODO: Sơ đồ kiến trúc 7 mô-đun (pose, calibration, segmentation, fit_engine, warping, blending, eval) + bảng ánh xạ tới chương giáo trình CO3057.

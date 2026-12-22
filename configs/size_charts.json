@@ -1,0 +1,54 @@
+{
+  "tshirt_measured_real": {
+    "name": "Real Measured Shirts (S / M / XL Flat-Lay Ground Truth)",
+    "profile": "male_unisex",
+    "garment_type": "t-shirt",
+    "anchor_ratios": {
+      "shoulder_y": 0.14,
+      "chest_y": 0.36,
+      "waist_y": 0.72,
+      "hem_y": 0.97
+    },
+    "sizes": {
+      "S":  { "shoulder_cm": 43.0, "chest_cm": 102.0, "waist_cm": 102.0, "length_cm": 59.0 },
+      "M":  { "shoulder_cm": 47.0, "chest_cm": 108.0, "waist_cm": 108.0, "length_cm": 66.0 },
+      "XL": { "shoulder_cm": 55.0, "chest_cm": 128.0, "waist_cm": 128.0, "length_cm": 72.0 }
+    }
+  },
+  "tshirt_male_unisex": {
+    "name": "Basic T-Shirt (Male / Unisex)",
+    "profile": "male_unisex",
+    "garment_type": "t-shirt",
+    "anchor_ratios": {
+      "shoulder_y": 0.14,
+      "chest_y": 0.36,
+      "waist_y": 0.72,
+      "hem_y": 0.97
+    },
+    "sizes": {
+      "XS": { "shoulder_cm": 41.0, "chest_cm": 92.0,  "waist_cm": 90.0,  "length_cm": 63.0 },
+      "S":  { "shoulder_cm": 43.5, "chest_cm": 98.0,  "waist_cm": 96.0,  "length_cm": 66.0 },
+      "M":  { "shoulder_cm": 46.0, "chest_cm": 104.0, "waist_cm": 102.0, "length_cm": 69.0 },
+      "L":  { "shoulder_cm": 48.5, "chest_cm": 110.0, "waist_cm": 108.0, "length_cm": 72.0 },
+      "XL": { "shoulder_cm": 51.0, "chest_cm": 116.0, "waist_cm": 114.0, "length_cm": 75.0 }
+    }
+  },
+  "tshirt_female": {
+    "name": "Basic T-Shirt (Female)",
+    "profile": "female",
+    "garment_type": "t-shirt",
+    "anchor_ratios": {
+      "shoulder_y": 0.14,
+      "chest_y": 0.35,
+      "waist_y": 0.70,
+      "hem_y": 0.97
+    },
+    "sizes": {
+      "XS": { "shoulder_cm": 36.0, "chest_cm": 82.0,  "waist_cm": 76.0,  "length_cm": 56.0 },
+      "S":  { "shoulder_cm": 38.0, "chest_cm": 88.0,  "waist_cm": 82.0,  "length_cm": 59.0 },
+      "M":  { "shoulder_cm": 40.0, "chest_cm": 94.0,  "waist_cm": 88.0,  "length_cm": 62.0 },
+      "L":  { "shoulder_cm": 42.5, "chest_cm": 100.0, "waist_cm": 94.0,  "length_cm": 65.0 },
+      "XL": { "shoulder_cm": 45.0, "chest_cm": 106.0, "waist_cm": 100.0, "length_cm": 68.0 }
+    }
+  }
+}

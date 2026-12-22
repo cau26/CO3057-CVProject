@@ -1,0 +1,27 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\textit{Chương này trình bày các nền tảng thị giác máy tính được sử dụng trực tiếp trong quy trình xử lý của hệ thống và tổng lược một số hướng tiếp cận liên quan đến bài toán thử đồ ảo. Mục~\ref{sec:bg-classical} tóm tắt các kỹ thuật xử lý ảnh cổ điển từ giáo trình CO3057 gồm lọc và phát hiện biên, hình thái học, phân vùng, biến đổi hình học và trộn ảnh. Mục~\ref{sec:bg-pose} trình bày nền tảng ước lượng tư thế nhẹ một giai đoạn. Cuối cùng, Mục~\ref{sec:bg-related} so sánh cách tiếp cận thử đồ ảo hiện có để làm rõ khoảng trống về tính minh bạch kích cỡ và xử lý cục bộ.}
+
+% ===========================================================================
+\subsection{\textbf{Classical Computer Vision Foundations}}
+\label{sec:bg-classical}
+
+\subsubsection{Filtering, Edge Detection, and Geometric Shape Detection}
+% TODO: Gaussian filtering, Sobel/Canny, Contour/Hough Transform (Chap 02, 03, 09) phục vụ phát hiện khung thẻ chuẩn ISO/IEC 7810 ID-1.
+
+\subsubsection{Image Segmentation and Mathematical Morphology}
+% TODO: Thresholding, GrabCut (Chap 10-11) và Opening, Closing, Hole Filling (Chap 06-07) phục vụ tách nền ảnh áo flat-lay.
+
+\subsubsection{Image Warping and Blending}
+% TODO: Affine, Homography, Delaunay Piecewise Affine Warping (Chap 04); Alpha Feathering, Pyramid Blending, Poisson Blending và Reinhard Color Transfer (Chap 02, 05).
+
+% ===========================================================================
+\subsection{\textbf{Lightweight Pose Estimation}}
+\label{sec:bg-pose}
+% TODO: Khái niệm Single-Shot Detection (Chap 13) và mô hình pretrained YOLOv8n-pose chạy CPU trích xuất 17 COCO keypoints.
+
+% ===========================================================================
+\subsection{\textbf{Related Work on Virtual Try-On}}
+\label{sec:bg-related}
+% TODO: Tóm tắt ngắn các hệ thống VTON phổ biến (2D warping/GAN/Diffusion dựa trên auto-stretch) -> nêu hạn chế về mất kích cỡ thật và yêu cầu cloud/GPU. Ghi rõ mọi số liệu trích dẫn là của tác giả bài báo gốc.

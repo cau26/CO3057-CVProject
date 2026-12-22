@@ -1,0 +1,91 @@
+# Default configuration for Size-Aware Local Virtual Try-On (CO3057)
+preprocessing:
+  max_dim: 1280
+  enable_clahe_for_card: true
+
+pose:
+  model_name: "yolov8n-pose.pt"
+  device: "cpu"
+  conf_threshold: 0.35
+  head_top_ratio: 0.65
+  foot_bottom_ratio: 0.04
+  bi_deltoid_factor: 1.15
+
+silhouette:
+  method: "yolo_seg"          # "yolo_seg" (default) | "grabcut" (classical CV baseline)
+  model_name: "yolov8n-seg.pt"
+  device: "cpu"
+  conf_threshold: 0.35
+  morph_open_kernel: 5
+  morph_close_kernel: 7
+  grabcut_iters: 5
+
+calibration:
+  mode: "hybrid"              # "atm_card" | "height" | "hybrid"
+  card_width_cm: 8.56         # ISO/IEC 7810 ID-1 standard
+  card_height_cm: 5.398
+  card_aspect_ratio: 1.5858
+  card_ar_min: 1.38
+  card_ar_max: 1.80
+  card_min_area_ratio: 0.0010
+  card_max_area_ratio: 0.15
+  card_max_shoulder_ratio: 0.55
+  card_min_solidity: 0.85
+  card_min_extent: 0.78
+  hybrid_discrepancy_warn_pct: 8.0
+
+measurement:
+  chest_y_ratio: 0.32         # Mid-chest below armpit crease (V1)
+  waist_y_ratio: 0.68         # Fraction from mid-shoulder to mid-hip (V2)
+  hip_y_ratio: 1.00           # Level of hip keypoints (V3)
+  arm_exclusion_enabled: true # Pose-guided arm subtraction along shoulder->elbow->wrist
+  cross_view_warn_pct: 10.0
+
+garment_segmentation:
+  method: "auto"              # "auto" | "threshold" | "grabcut"
+  morph_open_kernel: 5
+  morph_close_kernel: 9
+  bg_diff_threshold: 22
+  grabcut_iters: 5
+
+fit_engine:
+  tight_penalty_weight: 2.5
+  profiles:
+    male_unisex:
+      shoulder_tight: 0.98
+      shoulder_slim: 1.04
+      shoulder_regular: 1.14
+      chest_tight: 1.02
+      chest_slim: 1.08
+      chest_regular: 1.18
+      waist_tight: 1.02
+      waist_slim: 1.08
+      waist_regular: 1.22
+      length_short_margin_cm: 4.0
+      length_long_margin_cm: 18.0
+    female:
+      shoulder_tight: 0.98
+      shoulder_slim: 1.03
+      shoulder_regular: 1.12
+      chest_tight: 1.01
+      chest_slim: 1.06
+      chest_regular: 1.15
+      waist_tight: 1.01
+      waist_slim: 1.07
+      waist_regular: 1.20
+      length_short_margin_cm: 3.0
+      length_long_margin_cm: 16.0
+
+warping:
+  scale_mode: "true_scale"    # "true_scale" | "auto_stretch"
+  method: "affine"            # Phase 1: "affine" | Phase 2: "homography", "delaunay"
+
+blending:
+  method: "feathering"        # Phase 1: "direct", "feathering" | Phase 2: "pyramid", "poisson"
+  feather_radius_px: 9
+  use_color_transfer: false
+
+visualization:
+  anonymize_face: true
+  anonymize_card: true
+  blur_kernel_size: 51

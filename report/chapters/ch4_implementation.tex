@@ -1,0 +1,29 @@
+\section{Implementation and Testing}
+\label{sec:impl}
+
+\textit{Chương này trình bày chi tiết quá trình hiện thực hệ thống từ thiết kế ở Chương~\ref{sec:method} và kết quả kiểm thử từng mô-đun. Mục~\ref{sec:impl-stack} mô tả ngăn xếp công nghệ và cấu trúc mã nguồn. Mục~\ref{sec:impl-pose-calib} trình bày mô-đun ước lượng tư thế và hiệu chuẩn tỉ lệ kép. Mục~\ref{sec:impl-seg-fit} mô tả tách nền trang phục và bộ đánh giá độ vừa vặn. Mục~\ref{sec:impl-warp-blend} chi tiết hóa các biến thể biến đổi hình học và trộn ảnh. Cuối cùng, Mục~\ref{sec:impl-testing} trình bày quy trình kiểm thử và xác minh kỹ thuật.}
+
+% ===========================================================================
+\subsection{\textbf{Tech Stack and Repository Structure}}
+\label{sec:impl-stack}
+% TODO: Python, OpenCV, NumPy, SciPy, Ultralytics YOLOv8n-pose (CPU) + Bảng cấu trúc thư mục mã nguồn.
+
+% ===========================================================================
+\subsection{\textbf{Pose Estimation and Dual Calibration}}
+\label{sec:impl-pose-calib}
+% TODO: Chi tiết pose_module (trích xuất keypoints, xử lý độ tin cậy, ước lượng chiều cao/vai/hông) và calibration_module (height-based + ATM card detection pipeline & fallback).
+
+% ===========================================================================
+\subsection{\textbf{Garment Segmentation and Fit Engine}}
+\label{sec:impl-seg-fit}
+% TODO: Chi tiết segmentation_module (Thresholding/GrabCut + Morphology + đo kích thước áo pixel) và fit_engine (đọc size_chart JSON, tính Fit Verdict và overlay trực quan).
+
+% ===========================================================================
+\subsection{\textbf{Warping and Blending Modules}}
+\label{sec:impl-warp-blend}
+% TODO: Chi tiết warping_module (auto_stretch vs true_scale; affine, homography, delaunay) và blending_module (direct, feathering, pyramid, poisson, color_transfer).
+
+% ===========================================================================
+\subsection{\textbf{Evaluation Harness and Verification}}
+\label{sec:impl-testing}
+% TODO: Chi tiết eval_module (đo latency từng bước, Seam Energy, lưu kết quả thí nghiệm) và kết quả unit/integration test.

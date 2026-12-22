@@ -221,3 +221,23 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+# --- CO3057-CVProject Privacy & Artifacts ---
+# Never commit private user photos or local outputs
+data/user_private/
+outputs/
+*.pt
+*.onnx
+
+# LaTeX build artifacts
+report/*.aux
+report/*.log
+report/*.toc
+report/*.lof
+report/*.lot
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/chapters/*.aux
