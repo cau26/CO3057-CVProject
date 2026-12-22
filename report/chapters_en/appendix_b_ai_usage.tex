@@ -1,0 +1,32 @@
+\section{AI Usage Disclosure}
+\label{sec:appendix-b}
+
+This appendix transparently discloses the scope, purpose, and verification procedures for artificial intelligence tools used to assist during this individual Computer Vision (CO3057) project. The corresponding public disclosure in the repository is maintained in \path{AI_USAGE.md}.
+
+\paragraph{AI Tools Used.}
+Development made use of a local AI coding assistant, Antigravity running Gemini models, to summarize course lecture slides, assist in software architecture design according to specifications described by the author, draft unit tests, debug image-processing geometry, and assist with LaTeX formatting. In addition, an image-generation model was used outside the repository to create 3 pose-reference illustrations and 2 tape-measurement guides to standardize self-capture; none of those illustrations entered the test dataset or experimental metrics.
+
+\paragraph{Division of Responsibilities and Usage Scope.}
+Table~\ref{tab:ai-usage} clearly separates AI assistance from the author's design decisions, physical data collection, and verification responsibilities.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Division between AI tool assistance and the author's decisions and verification across project tasks.}
+\label{tab:ai-usage}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Work Area} & \textbf{AI Tool Assistance} & \textbf{Author's Decisions and Verification} \\
+\midrule
+Course Knowledge Synthesis & Summarized techniques from 12 CO3057 lecture slide decks into a reference knowledge map & Supplied course materials, selected techniques fitting the project scope, and verified formulas \\
+Project Direction \& System Design & Assisted in software architecture design, data contracts, and mathematical formalization based on requirements specified by the author & Defined all core ideas, requirements, and design direction, including three-view input, multi-mode calibration, anti-tightness fit priority, local CPU execution, and subject-first detection \\
+Real Data Collection \& Ground Truth & Not involved; 0\% AI-generated experimental data & Captured all 27 real indoor three-view photos across 9 cases on 2 subjects, photographed 2 physical flat-lay shirts, and measured all 7 body dimensions and 3 garment sizes (\texttt{S}, \texttt{M}, \texttt{XL}) by tape \\
+Code Implementation \& Testing & Assisted in writing Python modules in \path{src/}, two CLIs in \path{scripts/}, and 35 automated tests in \path{tests/} & Installed the environment, executed tests and experiments locally, and inspected visual outputs directly to guide fixes for room-clutter false positives, finger occlusion, arm-torso overlap, and Poisson color bleed \\
+LaTeX Report \& Documentation & Assisted in building the LaTeX skeleton from the template provided by the author, checking cross-references, drafting prose to style guidelines, and checking formatting & Set strict top-down non-overclaiming style standards, reviewed every chapter line by line, rejected off-domain experiments, and finalized all content \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Verification Process and Academic Integrity Statement.}
+All MAE, IoU, \texttt{Seam Energy}, pixel dimension, and CPU latency numbers reported in this document were extracted directly from real execution logs in \path{outputs/phase2_experiments/summary_all.json} and the passing 35/35 \texttt{pytest} suite on the author's machine. Every cited work is genuine, and external benchmark figures in Chapter~\ref{sec:background} are explicitly attributed to their original papers. Private images under \path{data/user_private/} are excluded from public version control, and all figures in this report have faces and card interiors automatically blurred. The author directly reviewed, executed, and verified all code, formulas, and results and takes full academic responsibility for this work.

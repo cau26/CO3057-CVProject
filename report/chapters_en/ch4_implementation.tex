@@ -1,0 +1,124 @@
+\section{Implementation and Testing}
+\label{sec:impl}
+
+\textit{This chapter details the software implementation of the system designed in Chapter~\ref{sec:method} together with automated verification results. Section~\ref{sec:impl-stack} describes the technology stack, repository layout, and configuration management. Section~\ref{sec:impl-pose-calib} covers in-memory preprocessing, pose estimation, silhouette segmentation, and wrist-ROI calibration. Section~\ref{sec:impl-seg-fit} presents multi-view measurement, flat-lay garment segmentation, and the fit evaluation engine. Section~\ref{sec:impl-warp-blend} describes the implementation of three warping algorithms and four blending methods with color transfer. Finally, Section~\ref{sec:impl-testing} details the evaluation harness, automatic privacy anonymization, and the 35-case automated test suite.}
+
+% ===========================================================================
+\subsection{\textbf{Tech Stack and Repository Structure}}
+\label{sec:impl-stack}
+
+\subsubsection{Technology Stack}
+
+The system is implemented in Python~3.13.2 on Windows~11 using CPU execution only, combining classical computer vision libraries with two lightweight pretrained inference models:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Classical image processing and geometry:} \texttt{OpenCV 4.12.0}~\cite{bradski2000opencv}, \texttt{NumPy 2.2.6}, \texttt{SciPy 1.17.1} providing \texttt{scipy.spatial.Delaunay}, and \texttt{Pillow 11.3.0} for EXIF orientation handling.
+    \item \textbf{CPU pose and silhouette inference:} \texttt{PyTorch 2.15.0+cpu} and \texttt{Ultralytics 8.4.253} with pretrained \texttt{yolov8n-pose.pt} and \texttt{yolov8n-seg.pt} weights.
+    \item \textbf{Configuration, visualization, and testing:} \texttt{PyYAML 6.0.2}, \texttt{Matplotlib 3.10.6}, and \texttt{pytest 8.4.2}.
+\end{itemize}
+
+\subsubsection{Repository Structure and Configuration Management}
+
+Source code is separated into core library modules in \path{src/}, parameter files in \path{configs/}, command-line scripts in \path{scripts/}, and automated tests in \path{tests/}. Rather than hard-coding thresholds across modules, all operational parameters reside in two configuration files:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \path{configs/default.yaml}: Specifies the maximum working dimension \texttt{max\_dim=1280}, keypoint confidence threshold \texttt{0.35}, morphological kernel sizes \texttt{5} and \texttt{7}, card aspect ratio bounds \texttt{[1.38, 1.80]}, calibration disagreement warning threshold \texttt{8.0\%}, scanline fractions for chest \texttt{0.32}, waist \texttt{0.68}, and hip \texttt{1.00}, fit thresholds for the \texttt{male\_unisex} and \texttt{female} profiles, and default face/card anonymization with a Gaussian kernel size of \texttt{51}.
+    \item \path{configs/size_charts.json}: Stores dimensions for three garment size charts, including \texttt{tshirt\_measured\_real} for physical tape-measured sizes \texttt{S}, \texttt{M}, and \texttt{XL}, alongside standard five-size \texttt{XS}--\texttt{XL} charts for \texttt{tshirt\_male\_unisex} and \texttt{tshirt\_female}.
+\end{itemize}
+
+Model weight files \texttt{*.pt}, private subject photographs under \path{data/user_private/}, and temporary outputs under \path{outputs/} are excluded via \path{.gitignore} to prevent accidental disclosure of personal imagery on public repositories.
+
+% ===========================================================================
+\subsection{\textbf{Preprocessing, Pose Estimation, and Dual Calibration}}
+\label{sec:impl-pose-calib}
+
+\subsubsection{In-Memory Preprocessing}
+
+The \path{src/preprocessing.py} module loads images directly into \texttt{NumPy} arrays via Pillow and invokes \texttt{ImageOps.exif\_transpose} to preserve upright portrait orientation from smartphone captures. Images whose longer edge exceeds $1\,280\text{~px}$ are anti-aliased with a Gaussian low-pass pre-filter using $\sigma = \max(0.5,\, 0.5 / s_{\text{resize}})$ prior to \texttt{INTER\_AREA} downsampling, while the original full-resolution frame is retained transiently in RAM under \texttt{full\_res\_bgr} alongside \texttt{scale\_applied} for high-resolution card detection. When a garment input is a PNG containing transparency, its alpha channel is preserved on load for downstream garment segmentation.
+
+\subsubsection{Pose Estimation and Silhouette Backends}
+
+The \path{src/pose_module.py} module executes \texttt{YOLOv8n-pose} on \texttt{cpu} for each view. When multiple people appear in a frame, the module selects the subject maximizing the product of bounding-box area and a horizontal center-proximity weight $1 - 0.6\,|c_x - W/2| / W$. It extracts all 17 COCO keypoints, computes shoulder tilt angle, estimates crown and heel positions when peripheral joints are partially occluded, and sets the \texttt{is\_full\_body} flag.
+
+The \path{src/silhouette_module.py} module provides two interchangeable foreground segmentation backends feeding the same morphological refinement routine \texttt{refine\_silhouette\_mask}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Default \texttt{yolo\_seg} backend:} Runs \texttt{YOLOv8n-seg} on CPU and selects the person mask having maximum intersection with the bounding box from the pose estimator, guaranteeing subject consistency across models.
+    \item \textbf{Classical \texttt{grabcut} baseline:} Initializes definite foreground along the 17-keypoint skeleton and definite background outside an expanded bounding box, then executes 5 iterations of \texttt{cv2.grabCut} for direct speed and stability comparison.
+    \item \textbf{Morphological refinement:} Applies $5 \times 5$ elliptical opening to suppress isolated speckles, $7 \times 7$ elliptical closing to seal jagged edges, border-seeded \texttt{floodFill} hole filling, and largest connected-component filtering.
+\end{itemize}
+
+\subsubsection{Subject-First Wrist-ROI Calibration and Fallback}
+
+The \path{src/calibration_module.py} module implements a subject-first card search to reject rectangular room clutter. Using the \texttt{Front} wrist and elbow keypoints, \texttt{\_build\_wrist\_rois} shifts each search box center outward by $22\%$ along the forearm vector to enclose the hand holding the card, then projects each ROI back onto the full-resolution frame, typically $1\,920 \times 2\,560\text{~px}$ in portrait orientation, to retain sharp card borders. If no valid card is detected near either wrist, a fallback rectangular ROI centered on the chest is scanned.
+
+Within each ROI patch, \texttt{\_detect\_card\_in\_patch} enhances local contrast via CLAHE, converts to CIE Lab, applies $5 \times 5$ Gaussian smoothing per channel, and fuses Canny edge maps across all three channels at two luminance threshold pairs $(60, 160)$ and $(30, 100)$ while setting chromaticity channel thresholds on $a$ and $b$ to half those values for higher sensitivity to color boundaries. An adaptive-threshold branch and a morphological-closing fallback pass complement edge detection. Rather than using \texttt{RETR\_EXTERNAL}, which often merges touching fingers into the outer card contour, the module extracts nested hierarchies via \texttt{RETR\_TREE}, rejecting candidates whose YCrCb skin-pixel fraction exceeds $78\%$ or whose major edge falls outside $[12\%, 45\%]$ of the subject's shoulder span. The highest-scoring quadrilateral meeting the ISO/IEC~7810 ID-1 aspect ratio target of $1.5858$, solidity $\ge 0.85$, and fill extent $\ge 0.78$ yields $s_{\text{card}}$ via Equation~(\ref{eq:card-scale}), undergoes the $[120, 220]\text{~cm}$ implied-height gate, fuses via Equation~(\ref{eq:hybrid-scale}) or downgrades cleanly to \texttt{height\_fallback}, and propagates scale to \texttt{Side} and \texttt{Back} via Equation~(\ref{eq:cross-view-prop}).
+
+% ===========================================================================
+\subsection{\textbf{Multi-View Measurement, Garment Segmentation, and Fit Engine}}
+\label{sec:impl-seg-fit}
+
+\subsubsection{Pose-Guided Arm Subtraction and Scanline Measurement}
+
+The \path{src/measurement_module.py} module decouples outer shoulder measurement from torso circumference estimation. Outer shoulder width is scanned along the upper silhouette contour with a T-pose guard capping the span at $1.65$ times the skeleton-based bi-deltoid estimate scaled by \texttt{bi\_deltoid\_factor=1.15}. Chest, waist, and hip widths are measured on a torso-isolated mask produced by \texttt{\_build\_torso\_only\_mask}, which erases upper-arm and forearm segments using brush thicknesses of $24\%$ and $22\%$ of shoulder span starting $18\%$ below the shoulder joint while protecting the inner four-joint torso core polygon. At each target row, \texttt{measure\_scanline\_span} takes the median horizontal span over a 5-row band around the scanline and clamps lateral limits against arm-axis centers to prevent arms touching the ribs from inflating torso widths. Circumferences $V_1, V_2, V_3$ are computed with \texttt{ramanujan\_ellipse\_circumference}.
+
+\subsubsection{Flat-Lay Garment Segmentation and Structural Anchor Extraction}
+
+The \path{src/segmentation_module.py} module supports \texttt{auto}, \texttt{threshold}, and \texttt{grabcut} modes. Under the default \texttt{auto} mode, any PNG garment carrying a transparent alpha channel reuses that channel directly; otherwise, foreground segmentation computes Euclidean color distance in CIE Lab space relative to the median color sampled along the four image borders, combining Otsu thresholding with a minimum floor of \texttt{bg\_diff\_threshold=22}. Five-iteration \texttt{grabcut} is available as an explicit manual override via configuration or CLI flags. Every segmented garment mask undergoes $5 \times 5$ opening, $9 \times 9$ closing, hole filling, and largest-component retention.
+
+From the cleaned garment mask, horizontal scanlines at configured height ratios \texttt{anchor\_ratios} of \texttt{0.14} for shoulders, \texttt{0.36} for chest, and \texttt{0.97} for the hem, paired with collar contour detection, extract 11 structural anchors: collar center, top center, two inner shoulders, two outer shoulder edges, two chest edges, two hem corners, and hem center.
+
+\subsubsection{Fit Engine Implementation}
+
+The \path{src/fit_engine.py} module loads garment specifications from \path{configs/size_charts.json} via \texttt{load\_size\_charts}, iterates over available sizes in ascending order, and scores each size using \texttt{SizeScore} according to Equation~(\ref{eq:fit-penalty}). Per-region assessments for shoulder, chest, waist, and length, together with the four-component confidence breakdown from Equation~(\ref{eq:fit-conf}), are encapsulated in \texttt{FitAssessment} for direct display on diagnostic panels and serialization to \texttt{metrics.json}.
+
+% ===========================================================================
+\subsection{\textbf{Warping and Blending Modules}}
+\label{sec:impl-warp-blend}
+
+\subsubsection{Three Geometric Warping Variants}
+
+The \path{src/warping_module.py} module implements both \texttt{true\_scale} and \texttt{auto\_stretch} scaling policies across three inverse-warping methods. While \path{configs/default.yaml} retains \texttt{affine} as the legacy Phase~1 default for backward compatibility, the Phase~2 evaluation scripts explicitly select \texttt{delaunay}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Affine (\texttt{affine}):} Uses 3 correspondence pairs at left chest, right chest, and hem center, solving the $2 \times 3$ matrix via \texttt{cv2.getAffineTransform} and warping image and mask with bilinear \texttt{cv2.warpAffine}.
+    \item \textbf{Homography (\texttt{homography}):} Uses a 4-point torso quadrilateral spanning left chest, right chest, right hem, and left hem, estimating the $3 \times 3$ projective matrix via \texttt{cv2.getPerspectiveTransform} and applying \texttt{cv2.warpPerspective} for independent chest and hem width control.
+    \item \textbf{Delaunay Piecewise Affine (\texttt{delaunay}):} Constructs a 14-vertex non-collinear control mesh from 8 structural anchors supplied by \texttt{segmentation\_module.py} covering collar, outer shoulders, chest edges, hem corners, and hem center, augmented with 2 linearly interpolated waist vertices at $55\%$ of the chest-to-hem span and 4 padded bounding-box corners enclosing the sleeves. \texttt{scipy.spatial.Delaunay} partitions the mesh into non-overlapping triangles; each positive-area triangle is warped independently by a local affine transform and composited through a triangle mask to prevent pixel cracks.
+\end{itemize}
+Every run logs the interpolation check \texttt{alignment\_error\_px} as the mean Euclidean distance between transformed source control points and their target coordinates.
+
+\subsubsection{Four Image Blending Methods and Color Transfer}
+
+The \path{src/blending_module.py} module implements four compositing techniques plus optional illumination matching via \texttt{reinhard\_color\_transfer}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Direct (\texttt{direct}):} Hard binary-mask paste used as an unblended reference baseline.
+    \item \textbf{Feathering (\texttt{feathering}):} Erodes the warped mask by 1~px with a $3 \times 3$ ellipse to strip dark interpolation fringes, then applies Gaussian blurring with \texttt{feather\_radius\_px=9} to build a smooth alpha ramp.
+    \item \textbf{Laplacian Pyramid (\texttt{pyramid}):} Constructs 4-level Gaussian and Laplacian pyramids following Burt and Adelson~\cite{burt1983spline}. To prevent black padding outside the garment mask from bleeding across coarse pyramid levels, \texttt{cv2.distanceTransformWithLabels} extrapolates nearest garment pixels outward before pyramid decomposition, and explicit \texttt{dstsize=(w, h)} arguments in \texttt{pyrUp} guarantee safe reconstruction on odd-dimension frames.
+    \item \textbf{Poisson (\texttt{poisson}):} Erodes the mask by 1~px, enforces a 2~px safety margin from image borders, and calls \texttt{cv2.seamlessClone} in \texttt{NORMAL\_CLONE} mode, falling back automatically to \texttt{feathering} if a boundary-touching mask raises an exception.
+    \item \textbf{Reinhard Color Transfer:} Converts garment pixels and an expanded background neighborhood beneath the dilated mask into true CIE Lab space. At \texttt{strength=0.35}, channels are blended linearly as $(1 - w_k) c_k + w_k \hat{c}_k$ with luminance weight $w_L = 0.55$ and chromaticity weights $w_a = w_b = 0.15$, while clamping standard-deviation scale factors to $[0.6, 1.5]$ to limit garment dye distortion.
+\end{itemize}
+After compositing, \texttt{compute\_seam\_energy} inside \path{src/blending_module.py} evaluates the mean Sobel gradient magnitude $|\partial_x I| + |\partial_y I|$ over a 4~px boundary ring formed by subtracting the eroded garment mask from its dilation using a $5 \times 5$ elliptical kernel.
+
+% ===========================================================================
+\subsection{\textbf{Evaluation Harness, Privacy Anonymization, and Automated Testing}}
+\label{sec:impl-testing}
+
+The \path{src/eval_module.py} module computes absolute and relative errors against tape-measure ground truth, records pipeline metrics including \texttt{seam\_energy} to \texttt{metrics.json}, and enforces automatic privacy anonymization via \texttt{anonymize\_image}. Specifically, an ellipse spanning the five head keypoints covering eyes, nose, and ears blurs the subject's face, while the card quadrilateral is inset to $90\%$ of its size so the outer verification border remains visible while card numbers are fully obscured by a $51 \times 51$ Gaussian kernel.
+
+Two CLI entry points support interactive testing and reproducible benchmarking: \path{scripts/run_tryon.py} runs single-case virtual try-on, and \path{scripts/run_experiments.py} executes all five controlled experiments on the real dataset, exporting structured JSON/CSV summaries and nine anonymized $220\text{~DPI}$ figures to \path{report/graphics/}.
+
+To verify geometric correctness independently of private photographs, the test suite uses \path{tests/synthetic_factory.py} to render synthetic three-view subjects with exact dimensions at a known $0.25\text{~cm/px}$ scale, accompanied by a synthetic ISO/IEC~7810 ID-1 card and flat-lay garments. Table~\ref{tab:pytest-summary} summarizes the output of \texttt{python -m pytest -v}: all \textbf{35 test cases} across 14 test functions pass with zero failures.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Summary of the 35 automated unit and integration tests verifying Phase~1 and Phase~2 logic on synthetic data.}
+\label{tab:pytest-summary}
+\begin{tabularx}{\textwidth}{@{} >{\ttfamily\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.3cm} @{}}
+\toprule
+\normalfont\textbf{Test File} & \textbf{Cases} & \textbf{Primary Verification Scope} & \textbf{Status} \\
+\midrule
+tests/test\_pipeline\_phase1.py & 7 & Multi-format loading with alpha channels, morphological cleanup, ID-1 card detection and three-mode calibration under $5\%$ error, \texttt{height\_fallback} trigger, offline \texttt{GrabCut} backend, end-to-end pipeline verifying MAE $< 2.5\text{~cm}$ and monotonic \texttt{XS} vs.~\texttt{XL} scaling, and female profile waist-tightness priority & 7/7 Pass \\
+tests/test\_pipeline\_phase2.py & 28 & Parametrized checks across \texttt{affine}, \texttt{homography}, and \texttt{delaunay} confirming monotonic growth in \texttt{true\_scale}, size invariance in \texttt{auto\_stretch}, and crack-free rendering; validation of all four blending modes plus Reinhard Lab color transfer, \texttt{Seam Energy} reduction from \texttt{direct} to \texttt{pyramid}/\texttt{poisson}, odd-dimension and border-mask safety, and full Phase~2 integration & 28/28 Pass \\
+\midrule
+\normalfont\textbf{Total} & \textbf{35} & \textbf{Complete unit and end-to-end verification without private user images} & \textbf{35/35 Pass} \\
+\bottomrule
+\end{tabularx}
+\end{table}

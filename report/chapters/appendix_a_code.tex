@@ -1,11 +1,26 @@
 \section{Source Code and Reproducibility}
 \label{sec:appendix-a}
 
-Toàn bộ mã nguồn, cấu hình thực nghiệm, tập dữ liệu mẫu (không chứa ảnh cá nhân chưa được ẩn danh) và kịch bản tái lập kết quả được lưu trữ tại kho lưu trữ GitHub của đồ án:
+Toàn bộ mã nguồn, cấu hình thực nghiệm, bộ kiểm thử tự động và hướng dẫn cài đặt chi tiết tại \path{README.md} được lưu trữ công khai tại kho lưu trữ GitHub:
 
 \begin{itemize}[itemsep=3pt,topsep=4pt]
-    \item \textbf{Tên dự án:} Size-Aware Local Virtual Try-On (Static Image MVP)
+    \item \textbf{Tên dự án:} Size-Aware Local Virtual Try-On with True-Scale Calibration (CO3057)
     \item \textbf{Kho lưu trữ GitHub:} \\
     {\small\url{https://github.com/cau26/CO3057-CVProject}}
-    \item \textbf{Hướng dẫn tái lập:} % TODO: Bổ sung lệnh cài đặt môi trường và chạy pipeline / batch benchmark sau khi hoàn tất Phase 1 & Phase 2.
+    \item \textbf{Xác minh công khai không cần ảnh cá nhân và tái lập 5 thực nghiệm đối chứng trên Windows PowerShell:}
+\begin{lstlisting}[caption={Lệnh kiểm thử tự động công khai, chạy CLI thử áo một trường hợp và chạy 5 thực nghiệm đối chứng (PowerShell)}]
+python -m pytest -v
+
+python scripts/run_tryon.py `
+  --front data/user_private/toi_base/front.jpg `
+  --side data/user_private/toi_base/side.jpg `
+  --back data/user_private/toi_base/back.jpg `
+  --garment data/garments/shirt_M_blue.jpg `
+  --garment-id tshirt_measured_real --size M --height-cm 170 `
+  --calib-mode hybrid --warp-method delaunay --blend-method feathering `
+  --compare-baseline --save-output outputs/demo_run
+
+python scripts/run_experiments.py
+\end{lstlisting}
 \end{itemize}
+Thư mục ảnh cá nhân \path{data/user_private/} được loại trừ khỏi kho công khai bằng \path{.gitignore}; người đọc bên ngoài có thể xác minh toàn bộ luồng xử lý bằng \texttt{python -m pytest -v} trên dữ liệu tổng hợp hoặc thay đường dẫn bằng bộ ảnh tự chụp ba góc nhìn của chính mình.

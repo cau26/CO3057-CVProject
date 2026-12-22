@@ -6,8 +6,6 @@
 \usepackage{algpseudocode}
 \algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\texttt{// #1}}}
 \usepackage{subcaption}
-\usepackage{tabularx}
-\usepackage{multirow}
 \floatname{algorithm}{Thuật toán}
 
 % Encodings & Symbols
@@ -50,9 +48,8 @@
 \pagenumbering{gobble}
 
 \section*{\centering Abstract}
-% TODO: Viết hoàn chỉnh sau khi chốt số liệu thực nghiệm ở Chương 5.
-% Bám sát cấu trúc: bài toán thực tế -> hạn chế của VTON kéo giãn -> giải pháp True-Scale + Dual Calibration + Privacy-by-Design -> phạm vi hiện thực (Static Image MVP) -> số liệu đo đạc chính -> định hướng webcam real-time.
-\textit{[Bản khung chờ cập nhật sau khi hoàn tất thực nghiệm Chương~\ref{sec:experiments}.]}
+
+Các hệ thống thử đồ ảo phổ biến hiện nay thường tối ưu tính thẩm mỹ bằng cách tự động kéo giãn ảnh trang phục cho vừa khít khung thân người mặc. Cách tiếp cận này làm mất hoàn toàn thông tin kích cỡ vật lý giữa các cỡ áo, đồng thời đa số giải pháp dựa trên mô hình sinh ảnh cỡ lớn đòi hỏi bộ xử lý đồ họa cao cấp hoặc gửi ảnh cơ thể cá nhân lên máy chủ đám mây, gây lo ngại về quyền riêng tư. Trong đồ án môn Thị giác Máy tính này, tác giả thiết kế và hiện thực một hệ thống thử áo cục bộ có nhận thức kích cỡ chạy hoàn toàn trên bộ xử lý trung tâm theo nguyên tắc bảo vệ quyền riêng tư ngay từ thiết kế. Hệ thống sử dụng kiến trúc hướng chủ thể trước trên ba góc chụp tĩnh chính diện, nghiêng và sau lưng cùng một ảnh áo trải phẳng. Quy trình kết hợp hai mô hình suy luận nhẹ \texttt{YOLOv8n-pose} và \texttt{YOLOv8n-seg} với chuỗi kỹ thuật xử lý ảnh cổ điển gồm lọc hình thái học, phát hiện thẻ chuẩn ISO/IEC 7810 ID-1 theo vùng cổ tay trong không gian màu CIE Lab, đo chu vi ba vòng theo công thức elip Ramanujan có loại trừ cánh tay, đánh giá độ vừa vặn ưu tiên tránh cỡ chật kèm chỉ số tin cậy, biến dạng hình học giữ tỉ lệ vật lý thật theo ba phương pháp Affine, Homography, Delaunay và hòa trộn ảnh kèm tùy chọn cân bằng ánh sáng Reinhard Lab. Toàn bộ mã nguồn vượt qua 35 kiểm thử tự động trên dữ liệu tổng hợp và được thử nghiệm bước đầu qua năm kịch bản đối chứng trên tập tự thu thập gồm 9 trường hợp ảnh màu ba góc nhìn của 2 chủ thể nam cùng 2 mẫu áo đo thước dây nhằm chứng minh tính khả thi kỹ thuật của hệ thống. Kết quả cho thấy chế độ hiệu chuẩn kết hợp đạt sai số trung bình lần lượt $5.24\text{~cm}$ và $5.25\text{~cm}$ trên hai chủ thể, cả ba ca kiểm tra khắc nghiệt đều hạ cấp an toàn về hiệu chuẩn theo chiều cao, chế độ giữ tỉ lệ thật trên Chủ thể~1 thể hiện rõ sự tăng đơn điệu kích thước hiển thị từ cỡ \texttt{S} ở mức $269.1 \times 311.3\text{~px}$ đến cỡ \texttt{XL} ở mức $337.6 \times 379.8\text{~px}$ thay vì bất biến ở $208.1 \times 299.6\text{~px}$ như chế độ kéo giãn, còn chế độ thử áo một góc chính diện đạt $3.37\text{~FPS}$ trên CPU. Báo cáo cũng thừa nhận thẳng thắn các ca lỗi và giới hạn chưa kiểm thử hết gồm hiện tượng áo rộng thụng làm phồng vòng eo thêm hơn $36\text{~cm}$, lỗi lem màu khi hòa trộn Poisson, hồ sơ nữ chưa có dữ liệu ảnh thật và đặc biệt là quy mô tập dữ liệu kiểm chứng còn nhỏ do rào cản quyền riêng tư khi thu thập ảnh toàn thân từ nhiều cá nhân, làm cơ sở cho lộ trình mở rộng dữ liệu đa giới tính và tối ưu sang thử đồ thời gian thực qua webcam.
 
 % ----------------------------------------------------------------------
 % TABLE OF CONTENTS / FIGURES / TABLES (Roman numerals: i, ii, ...)
@@ -107,6 +104,16 @@ G.~Bradski,
 ``The OpenCV Library,''
 \textit{Dr. Dobb's Journal of Software Tools}, 2000.
 
+\bibitem[Canny(1986)]{canny1986edge}
+J.~Canny,
+``A Computational Approach to Edge Detection,''
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, vol.~8, no.~6, pp.~679--698, 1986.
+
+\bibitem[Burt and Adelson(1983)]{burt1983spline}
+P.~J.~Burt and E.~H.~Adelson,
+``A Multiresolution Spline with Application to Image Mosaics,''
+\textit{ACM Transactions on Graphics}, vol.~2, no.~4, pp.~217--236, 1983.
+
 \bibitem[Reinhard et al.(2001)]{reinhard2001color}
 E.~Reinhard, M.~Ashikhmin, B.~Gooch, and P.~Shirley,
 ``Color Transfer between Images,''
@@ -122,12 +129,60 @@ C.~Rother, V.~Kolmogorov, and A.~Blake,
 ``GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts,''
 \textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~23, no.~3, pp.~309--314, 2004.
 
+\bibitem[Ramanujan(1914)]{ramanujan1914modular}
+S.~Ramanujan,
+``Modular Equations and Approximations to $\pi$,''
+\textit{Quarterly Journal of Mathematics}, vol.~45, pp.~350--372, 1914.
+
+\bibitem[ISO/IEC(2019)]{iso7810}
+ISO/IEC,
+``ISO/IEC 7810:2019 --- Identification Cards --- Physical Characteristics,''
+International Organization for Standardization, Geneva, Switzerland, 2019.
+
 \bibitem[Jocher et al.(2023)]{jocher2023yolov8}
 G.~Jocher, A.~Chaurasia, and J.~Qiu,
 ``Ultralytics YOLOv8,''
 2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
 
-% TODO: Bổ sung thêm tài liệu tham khảo (Burt & Adelson 1983 Pyramid Blending, ISO/IEC 7810, bài báo VTON liên quan) khi viết Chương 2 và 3.
+\bibitem[Wang et al.(2018)]{wang2018cpvton}
+B.~Wang, H.~Zheng, X.~Liang, Y.~Chen, L.~Lin, and M.~Yang,
+``Toward Characteristic-Preserving Image-Based Virtual Try-On Network,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, pp.~589--604, 2018.
+
+\bibitem[Choi et al.(2021)]{choi2021vitonhd}
+S.~Choi, S.~Park, M.~Lee, and J.~Choo,
+``VITON-HD: High-Resolution Virtual Try-On via Misalignment-Aware Normalization,''
+in \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.~14131--14140, 2021.
+
+\bibitem[Lee et al.(2022)]{lee2022hrviton}
+S.~Lee, G.~Gu, S.~Park, S.~Choi, and J.~Choo,
+``High-Resolution Virtual Try-On with Misalignment and Occlusion-Handled Conditions,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, pp.~204--219, 2022.
+
+\bibitem[Choi et al.(2024)]{choi2024idmvton}
+Y.~Choi, S.~Kwak, K.~Lee, H.~Choi, and J.~Shin,
+``Improving Diffusion Models for Authentic Virtual Try-on in the Wild,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, 2024.
+
+\bibitem[Zuiderveld(1994)]{zuiderveld1994clahe}
+K.~Zuiderveld,
+``Contrast Limited Adaptive Histogram Equalization,''
+in \textit{Graphics Gems IV}, Academic Press, pp.~474--485, 1994.
+
+\bibitem[Ren et al.(2015)]{ren2015fasterrcnn}
+S.~Ren, K.~He, R.~Girshick, and J.~Sun,
+``Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks,''
+in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~28, pp.~91--99, 2015.
+
+\bibitem[Loper et al.(2015)]{loper2015smpl}
+M.~Loper, N.~Mahmood, J.~Romero, G.~Pons-Moll, and M.~J.~Black,
+``SMPL: A Skinned Multi-Person Linear Model,''
+\textit{ACM Transactions on Graphics (SIGGRAPH Asia)}, vol.~34, no.~6, pp.~248:1--248:16, 2015.
+
+\bibitem[Ruiz et al.(2022)]{ruiz2022bodym}
+N.~Ruiz, M.~Bellver, T.~Bolkart, A.~Arora, M.~C.~Lin, J.~Romero, and R.~Bala,
+``Human Body Measurement Estimation with Adversarial Augmentation,''
+in \textit{Proceedings of the International Conference on 3D Vision (3DV)}, pp.~219--230, 2022.
 
 \end{thebibliography}
 
@@ -137,5 +192,8 @@ G.~Jocher, A.~Chaurasia, and J.~Qiu,
 \clearpage
 \appendix
 \input{chapters/appendix_a_code}
+
+\clearpage
+\input{chapters/appendix_b_ai_usage}
 
 \end{document}

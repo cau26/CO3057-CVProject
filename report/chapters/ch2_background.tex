@@ -1,27 +1,159 @@
 \section{Background and Related Work}
 \label{sec:background}
 
-\textit{Chương này trình bày các nền tảng thị giác máy tính được sử dụng trực tiếp trong quy trình xử lý của hệ thống và tổng lược một số hướng tiếp cận liên quan đến bài toán thử đồ ảo. Mục~\ref{sec:bg-classical} tóm tắt các kỹ thuật xử lý ảnh cổ điển từ giáo trình CO3057 gồm lọc và phát hiện biên, hình thái học, phân vùng, biến đổi hình học và trộn ảnh. Mục~\ref{sec:bg-pose} trình bày nền tảng ước lượng tư thế nhẹ một giai đoạn. Cuối cùng, Mục~\ref{sec:bg-related} so sánh cách tiếp cận thử đồ ảo hiện có để làm rõ khoảng trống về tính minh bạch kích cỡ và xử lý cục bộ.}
+\textit{Chương này trình bày cơ sở lý thuyết thị giác máy tính được vận dụng trực tiếp trong hệ thống và khảo sát các công trình liên quan đến thử đồ ảo cùng đo nhân trắc học từ ảnh. Mục~\ref{sec:bg-classical} tóm tắt các kỹ thuật xử lý ảnh cổ điển từ giáo trình môn Thị giác Máy tính CO3057 và xấp xỉ hình học phục vụ đo chu vi. Mục~\ref{sec:bg-pose} trình bày nền tảng các mô hình mạng nơ-ron nhẹ một giai đoạn dùng cho ước lượng tư thế và phân đoạn hình bóng trên CPU. Cuối cùng, Mục~\ref{sec:bg-related} khảo sát các hướng tiếp cận thử đồ ảo và đo cơ thể tiêu biểu để làm rõ khoảng trống nghiên cứu của đề tài.}
 
 % ===========================================================================
 \subsection{\textbf{Classical Computer Vision Foundations}}
 \label{sec:bg-classical}
 
-\subsubsection{Filtering, Edge Detection, and Geometric Shape Detection}
-% TODO: Gaussian filtering, Sobel/Canny, Contour/Hough Transform (Chap 02, 03, 09) phục vụ phát hiện khung thẻ chuẩn ISO/IEC 7810 ID-1.
+\subsubsection{Spatial Filtering, Edge Detection, and Contour Geometry}
+
+Trong xử lý ảnh số~\cite{szeliski2022cv}, lọc không gian là bước nền tảng nhằm giảm nhiễu và làm nổi bật cấu trúc cạnh trước khi trích xuất hình học. Bộ lọc Gaussian thực hiện tích chập ảnh với nhân phân bố chuẩn hai chiều $G_\sigma$ để triệt nhiễu cao tần nhưng vẫn bảo toàn vị trí biên tốt hơn bộ lọc trung bình:
+\begin{equation}
+    G_\sigma(x, y) = \frac{1}{2\pi\sigma^2}\exp\left(-\frac{x^2 + y^2}{2\sigma^2}\right).
+    \label{eq:bg-gaussian}
+\end{equation}
+Bên cạnh đó, kỹ thuật cân bằng lược đồ mức xám cục bộ thích nghi có giới hạn tương phản, gọi tắt là CLAHE~\cite{zuiderveld1994clahe}, giúp cải thiện độ tương phản tại các vùng tối hoặc bị bóng đổ mà không khuếch đại nhiễu nền quá mức.
+
+Để phát hiện biên đối tượng có hình dạng chuẩn như khung thẻ chữ nhật, bộ dò biên Canny~\cite{canny1986edge} kết hợp bước làm mượt theo công thức~(\ref{eq:bg-gaussian}) với phép tính đạo hàm không gian theo hai phương $G_x, G_y$ bằng mặt nạ Sobel để xác định độ lớn và hướng biên:
+\begin{equation}
+    \|\nabla I\| = \sqrt{G_x^2 + G_y^2}, \qquad \theta = \operatorname{atan2}(G_y, G_x),
+    \label{eq:bg-gradient}
+\end{equation}
+sau đó loại cực đại không thuộc tâm biên và nối biên bằng ngưỡng trễ kép. Khi màu của vật thể có độ sáng gần trùng với nền trong ảnh xám, việc chuyển sang không gian màu CIE Lab cho phép chạy dò biên trên cả kênh độ sáng $L$ và hai kênh sắc độ $a, b$ rồi hợp nhất bản đồ biên. Từ bản đồ cạnh nhị phân, các đường viền đóng được trích xuất theo cấu trúc cây phân cấp và xấp xỉ đa giác bằng thuật toán Douglas--Peucker. Để loại bỏ ứng viên méo hoặc bị che khuất, hệ thống sử dụng hai đặc trưng hình học chuẩn gồm độ đặc và tỷ lệ lấp đầy của đường bao:
+\begin{equation}
+    \text{Solidity} = \frac{A_{\text{contour}}}{A_{\text{hull}}}, \qquad \text{Extent} = \frac{A_{\text{contour}}}{A_{\text{bbox}}},
+    \label{eq:bg-solidity-extent}
+\end{equation}
+trong đó $A_{\text{contour}}$ và $A_{\text{hull}}$ lần lượt là diện tích đường bao và diện tích bao lồi, còn $A_{\text{bbox}}$ là diện tích tứ giác lồi xấp xỉ hoặc hình chữ nhật xoay nhỏ nhất ngoại tiếp ứng viên.
 
 \subsubsection{Image Segmentation and Mathematical Morphology}
-% TODO: Thresholding, GrabCut (Chap 10-11) và Opening, Closing, Hole Filling (Chap 06-07) phục vụ tách nền ảnh áo flat-lay.
 
-\subsubsection{Image Warping and Blending}
-% TODO: Affine, Homography, Delaunay Piecewise Affine Warping (Chap 04); Alpha Feathering, Pyramid Blending, Poisson Blending và Reinhard Color Transfer (Chap 02, 05).
+Bài toán phân vùng ảnh tách tiền cảnh khỏi hậu cảnh là bước trung gian quan trọng cho cả ảnh người đứng và ảnh trang phục trải phẳng. Với ảnh trang phục đặt trên nền tương đối đồng nhất, phương pháp phân ngưỡng màu theo khoảng cách màu so với viền nền cho tốc độ thực thi rất nhanh. Khi nền phức tạp hơn, thuật toán GrabCut~\cite{rother2004grabcut} mô hình hóa phân bố màu tiền cảnh và hậu cảnh bằng mô hình hỗn hợp Gaussian và cực tiểu hóa hàm năng lượng đồ thị:
+\begin{equation}
+    E(\boldsymbol{\alpha}, \mathbf{k}, \boldsymbol{\theta}, \mathbf{z}) = U(\boldsymbol{\alpha}, \mathbf{k}, \boldsymbol{\theta}, \mathbf{z}) + V(\boldsymbol{\alpha}, \mathbf{z}),
+    \label{eq:bg-grabcut}
+\end{equation}
+trong đó $U$ đánh giá mức độ phù hợp màu sắc của từng điểm ảnh $\mathbf{z}$ với nhãn tiền cảnh hay hậu cảnh $\boldsymbol{\alpha}$ theo tham số mô hình $\boldsymbol{\theta}$, còn $V$ phạt sự thay đổi nhãn giữa các điểm ảnh lân cận có màu tương đồng, giải lặp bằng cắt cực tiểu trên đồ thị.
+
+Mặt nạ nhị phân thu được sau phân vùng thường tồn tại điểm nhiễu rời rạc ở nền hoặc lỗ khuyết bên trong đối tượng. Xử lý hình thái học toán học giải quyết trực tiếp vấn đề này bằng hai phép toán tổ hợp mở và đóng dựa trên phép co $\ominus$ và phép giãn $\oplus$ với phần tử cấu trúc $B$:
+\begin{equation}
+    A \circ B = (A \ominus B) \oplus B, \qquad A \bullet B = (A \oplus B) \ominus B.
+    \label{eq:bg-morphology}
+\end{equation}
+Phép mở $A \circ B$ loại bỏ các đốm nhiễu mảnh ngoài biên, phép đóng $A \bullet B$ nối liền các khe đứt gãy nhỏ dọc viền, kết hợp cùng bước lấp lỗ bên trong và giữ thành phần liên thông lớn nhất để thu mặt nạ đối tượng sạch.
+
+\subsubsection{Geometric Warping, Blending, and Color Transfer}
+
+Để đặt ảnh trang phục lên đúng vị trí thân người, hệ thống sử dụng biến dạng ngược lấy mẫu nội suy song tuyến từ ảnh nguồn nhằm tránh lỗ hổng điểm ảnh thường gặp ở biến dạng thuận~\cite{szeliski2022cv}. Phép biến đổi xạ ảnh đồng nhất Homography ánh xạ tọa độ $(x, y)$ sang $(x', y')$ qua ma trận $3 \times 3$ có 8 bậc tự do, xác định từ 4 cặp điểm tương ứng:
+\begin{equation}
+    \begin{bmatrix} x' \\ y' \\ 1 \end{bmatrix} \sim \mathbf{H} \begin{bmatrix} x \\ y \\ 1 \end{bmatrix} =
+    \begin{bmatrix}
+        h_{11} & h_{12} & h_{13} \\
+        h_{21} & h_{22} & h_{23} \\
+        h_{31} & h_{32} & 1
+    \end{bmatrix}
+    \begin{bmatrix} x \\ y \\ 1 \end{bmatrix}.
+    \label{eq:bg-homography}
+\end{equation}
+Khi cố định hàng cuối $h_{31} = h_{32} = 0$, công thức~(\ref{eq:bg-homography}) suy biến về phép biến đổi Affine có 6 bậc tự do xác định từ 3 cặp điểm, bảo toàn tính song song nhưng không điều chỉnh độc lập bề rộng ngực và gấu áo. Để xử lý biến dạng cục bộ phi tuyến trên vai, nách, ngực, eo và gấu áo, hệ thống phân hoạch tập điểm mốc thành lưới tam giác không chồng lấn bằng tam giác hóa Delaunay với độ phức tạp $O(n \log n)$ rồi áp phép biến đổi Affine riêng lên từng tam giác.
+
+Sau khi biến dạng, việc ghép ảnh trực tiếp theo mặt nạ nhị phân thường tạo đường viền cứng do chênh lệch cường độ sáng dọc biên. Ba phương pháp hòa trộn cổ điển trong CO3057 giải quyết bài toán này theo các công thức nền tảng sau:
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Hòa trộn làm mềm biên Alpha Feathering:} Làm mượt mặt nạ nhị phân thành bản đồ trọng số $\alpha(x, y) \in [0, 1]$ bằng bộ lọc Gaussian và tổ hợp tuyến tính giữa ảnh áo $I_{\text{src}}$ với ảnh nền $I_{\text{dst}}$:
+    \begin{equation}
+        I_{\text{out}}(x, y) = \alpha(x, y)\, I_{\text{src}}(x, y) + \bigl(1 - \alpha(x, y)\bigr)\, I_{\text{dst}}(x, y).
+        \label{eq:bg-feathering}
+    \end{equation}
+    \item \textbf{Hòa trộn tháp Laplacian đa dải tần:} Đề xuất bởi Burt và Adelson~\cite{burt1983spline}, tách ảnh nguồn và ảnh đích thành các tầng Laplacian $L_{\text{src}}^{(l)}, L_{\text{dst}}^{(l)}$ cùng tháp Gaussian của mặt nạ $G_\alpha^{(l)}$, sau đó trộn từng dải tần trước khi tái tạo từ tầng thô lên tầng mịn:
+    \begin{equation}
+        L_{\text{out}}^{(l)} = G_\alpha^{(l)}\, L_{\text{src}}^{(l)} + \bigl(1 - G_\alpha^{(l)}\bigr)\, L_{\text{dst}}^{(l)}.
+        \label{eq:bg-pyramid}
+    \end{equation}
+    \item \textbf{Hòa trộn miền đạo hàm Poisson:} Đề xuất bởi P\'erez và cộng sự~\cite{perez2003poisson}, tìm ảnh kết quả $f$ bên trong vùng mặt nạ $\Omega$ sao cho trường đạo hàm bám sát trường hướng dẫn $\mathbf{v} = \nabla I_{\text{src}}$ dưới điều kiện biên khớp ảnh nền:
+    \begin{equation}
+        \min_{f} \iint_{\Omega} \bigl\|\nabla f - \mathbf{v}\bigr\|^2 \, dx\,dy \qquad \text{với } f\big|_{\partial\Omega} = I_{\text{dst}}\big|_{\partial\Omega}.
+        \label{eq:bg-poisson}
+    \end{equation}
+\end{itemize}
+
+Bên cạnh hòa trộn biên, thuật toán chuyển đổi màu thống kê của Reinhard và cộng sự~\cite{reinhard2001color} chuyển ảnh sang không gian màu CIE Lab và căn chỉnh trung bình $\mu$ cùng độ lệch chuẩn $\sigma$ trên từng kênh $k \in \{L, a, b\}$ của vùng áo nguồn theo vùng nền đích:
+\begin{equation}
+    \hat{c}_k = \frac{\sigma_{t,k}}{\sigma_{s,k}}\,(c_k - \mu_{s,k}) + \mu_{t,k}, \qquad k \in \{L, a, b\}.
+    \label{eq:bg-reinhard}
+\end{equation}
+Kỹ thuật này giúp giảm chênh lệch ánh sáng phòng giữa ảnh áo chụp rời và ảnh người mặc, nhưng trong thực tế thử áo cần điều tiết trọng số thấp trên hai kênh sắc độ $a, b$ để không làm biến đổi màu nhuộm gốc của sản phẩm.
+
+\subsubsection{Ellipse Circumference Approximation for Multi-View Measurement}
+
+Khi đo cơ thể người từ hai góc nhìn trực giao gồm ảnh chính diện và ảnh chụp nghiêng, mặt cắt ngang tại các vị trí ngực, eo và hông thường được xấp xỉ bằng hình elip có hai bán trục $a = W/2$ và $b = D/2$, với $W$ là bề rộng đo từ ảnh chính diện và $D$ là bề dày đo từ ảnh nghiêng. Chu vi chính xác của elip đòi hỏi tích phân elliptic hoàn toàn loại hai không có dạng đóng sơ cấp. Công thức xấp xỉ nổi tiếng của Ramanujan~\cite{ramanujan1914modular} cung cấp biểu thức tính nhanh và chính xác cao:
+\begin{equation}
+    C \approx \pi \left[ 3(a + b) - \sqrt{(3a + b)(a + 3b)} \right].
+    \label{eq:bg-ramanujan}
+\end{equation}
+Với tỷ số trục điển hình của thân người nằm trong khoảng $a/b \in [1.1, 1.8]$, sai số toán học của công thức~(\ref{eq:bg-ramanujan}) nhỏ hơn $0.05\%$, hoàn toàn đáp ứng yêu cầu đo đạc nhân trắc học thời gian thực trên CPU.
 
 % ===========================================================================
-\subsection{\textbf{Lightweight Pose Estimation}}
+\subsection{\textbf{Lightweight Pose Estimation and Instance Segmentation}}
 \label{sec:bg-pose}
-% TODO: Khái niệm Single-Shot Detection (Chap 13) và mô hình pretrained YOLOv8n-pose chạy CPU trích xuất 17 COCO keypoints.
+
+Trong phân loại phát hiện đối tượng của giáo trình CO3057, các kiến trúc hai giai đoạn như Faster R-CNN~\cite{ren2015fasterrcnn} đạt độ chính xác cao nhưng tốn chi phí tính toán trên bộ xử lý trung tâm. Ngược lại, họ mô hình một giai đoạn như YOLO dự đoán trực tiếp khung bao, xác suất lớp và các đầu ra phụ trợ trong một lượt truyền thẳng duy nhất qua mạng tích chập, giúp tối ưu rõ rệt đánh đổi giữa tốc độ và độ chính xác.
+
+Phiên bản nhẹ của họ kiến trúc Ultralytics YOLOv8~\cite{jocher2023yolov8} cung cấp hai biến thể nạp sẵn trọng số phù hợp với ràng buộc chạy cục bộ trên CPU của đồ án:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{YOLOv8n-pose:} Mô hình ước lượng tư thế không dùng hộp neo, đầu ra gồm khung bao người và 17 khớp xương theo chuẩn COCO kèm điểm tin cậy từng khớp. Với dung lượng trọng số khoảng $6.5\text{~MB}$, mô hình định vị ổn định vai, khuỷu tay, cổ tay, hông và mắt cá trên cả ba góc nhìn mà không cần huấn luyện lại.
+    \item \textbf{YOLOv8n-seg:} Mô hình phân đoạn thực thể có dung lượng trọng số khoảng $6.7\text{~MB}$, sinh đồng thời $K$ bản đồ mặt nạ nguyên mẫu $P_k$ toàn ảnh và vector hệ số $c_{i,k}$ cho từng khung bao đối tượng thứ $i$, rồi tái tạo mặt nạ thực thể qua tổ hợp tuyến tính và hàm kích hoạt sigmoid $\sigma$:
+    \begin{equation}
+        M_i = \sigma\!\left(\sum_{k=1}^{K} c_{i,k}\, P_k\right).
+        \label{eq:bg-yoloseg}
+    \end{equation}
+    Cơ chế này giúp \texttt{YOLOv8n-seg} tách hình bóng người nhanh trên CPU và bền vững trước hậu cảnh phòng phức tạp hơn đáng kể so với phương pháp chỉ dựa vào màu sắc cục bộ như GrabCut.
+\end{itemize}
+
+Việc sử dụng hai mô hình nhẹ này ở chế độ suy luận kết hợp với chuỗi xử lý hình học cổ điển giúp hệ thống giữ tổng dung lượng mô hình dưới $15\text{~MB}$ và tránh hoàn toàn nhu cầu huấn luyện mạng sâu tốn tài nguyên GPU.
 
 % ===========================================================================
-\subsection{\textbf{Related Work on Virtual Try-On}}
+\subsection{\textbf{Related Work on Virtual Try-On and Body Measurement}}
 \label{sec:bg-related}
-% TODO: Tóm tắt ngắn các hệ thống VTON phổ biến (2D warping/GAN/Diffusion dựa trên auto-stretch) -> nêu hạn chế về mất kích cỡ thật và yêu cầu cloud/GPU. Ghi rõ mọi số liệu trích dẫn là của tác giả bài báo gốc.
+
+Các công trình nghiên cứu liên quan đến bài toán của đề tài phân tách khá rõ thành hai nhánh độc lập gồm thử đồ ảo dựa trên học sâu và ước lượng kích thước cơ thể từ ảnh hai chiều. Phần khảo sát dưới đây tóm tắt các hệ thống tiêu biểu; mọi số liệu trích dẫn trong mục này đều là kết quả do tác giả bài báo gốc công bố trên tập dữ liệu chuẩn của họ, không phải kết quả chạy lại trong đồ án.
+
+\subsubsection{Deep Learning Virtual Try-On Systems}
+
+Nhánh thử đồ ảo hai chiều khởi đầu với các mô hình tách biệt bước biến dạng áo và bước tổng hợp ảnh. CP-VTON do Wang và cộng sự~\cite{wang2018cpvton} đề xuất sử dụng mạng khớp hình học để ước lượng tham số biến đổi Thin-Plate Spline (TPS) đưa áo trải phẳng vào vùng thân, sau đó dùng mạng tổng hợp để ghép lên người mặc. Trên tập dữ liệu chuẩn của bài báo, các tác giả công bố mức đánh giá ưu tiên của người dùng đạt $77.38\%$ so với mô hình VITON trước đó. Tuy nhiên, CP-VTON hoạt động ở độ phân giải thấp $256 \times 192$ và dễ gây sai lệch chi tiết ở vùng biên chồng lấn.
+
+Để nâng độ phân giải lên $1024 \times 768$, VITON-HD của Choi và cộng sự~\cite{choi2021vitonhd} bổ sung tầng chuẩn hóa ALIAS nhằm xử lý các vùng không khớp giữa áo biến dạng và thân người. Kế thừa hướng này, HR-VITON do Lee và cộng sự~\cite{lee2022hrviton} hợp nhất bước biến dạng và bước dự đoán bản đồ phân vùng trang phục để loại bỏ hiện tượng méo hình và thắt eo bất thường, đạt chỉ số FID $10.91$ trên bộ kiểm thử không ghép cặp $1024 \times 768$ VITON-HD theo báo cáo gốc. Gần đây hơn, IDM-VTON của Choi và cộng sự~\cite{choi2024idmvton} ứng dụng mô hình khuếch tán kết hợp cơ chế chú ý kép để giữ chi tiết họa tiết phức tạp tốt hơn trong điều kiện ảnh ngoài đời thực, báo cáo FID không ghép cặp đạt $6.29$ trên VITON-HD và $8.64$ trên DressCode trong bài báo gốc.
+
+Điểm chung đáng chú ý của cả bốn công trình trên là chúng đều huấn luyện bộ biến dạng hoặc mô hình khuếch tán nhằm ép khớp hình ảnh trang phục vào mặt nạ thân của người mặc. Vì đầu vào không bao gồm bảng thông số kích cỡ vật lý theo centimet và không có bước hiệu chuẩn tỉ lệ thực tế của bức ảnh, các mô hình này không phản ánh được sự khác biệt kích cỡ giữa cỡ S, M hay XL. Ngoài ra, đặc biệt với các mô hình khuếch tán như IDM-VTON, chi phí suy luận đòi hỏi bộ nhớ đồ họa GPU lớn và khó triển khai ngoại tuyến trên máy tính cá nhân chỉ có CPU.
+
+\subsubsection{Image-Based Anthropometric Body Measurement}
+
+Song song với VTON, nhiều nghiên cứu và ứng dụng thương mại tập trung ước lượng số đo cơ thể từ hai ảnh chính diện và nghiêng kết hợp chiều cao nhập tay. Các phương pháp dựa trên hình bóng hai chiều như hướng nghiên cứu của Ruiz và cộng sự~\cite{ruiz2022bodym} trích xuất đặc trưng hình học hoặc dự đoán trực tiếp số đo từ cặp hình bóng chính diện và nghiêng, trong khi các phương pháp dựa trên mô hình cơ thể tham số 3D như SMPL~\cite{loper2015smpl} ước lượng lưới bề mặt từ ảnh để tính các vòng đo. Hạn chế phổ biến của nhóm phương pháp ảnh hai chiều là phụ thuộc mạnh vào chất lượng tách nền, nhạy với quần áo rộng và thiếu bước kiểm chứng chéo tỉ lệ thực tế khi người dùng nhập nhầm chiều cao. Đồng thời, các hệ thống đo cơ thể thường chỉ dừng ở việc trả về con số hoặc đề xuất nhãn cỡ dạng văn bản, chưa nối trực tiếp số đo đó vào quy trình hiển thị thử áo giữ nguyên tỉ lệ vật lý.
+
+\subsubsection{Comparative Analysis and Research Gap}
+
+Bảng~\ref{tab:related-work-comparison} đối chiếu các nhóm hệ thống tiêu biểu theo năm tiêu chí kỹ thuật cốt lõi gắn với bài toán của đề tài.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{So sánh các hướng tiếp cận thử đồ ảo và đo cơ thể liên quan với hệ thống đề xuất.}
+\label{tab:related-work-comparison}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Hệ thống / Nhóm} & \textbf{Cơ chế biến dạng \& tạo ảnh} & \textbf{Hiệu chuẩn tỉ lệ cm/px} & \textbf{Minh bạch cỡ áo (S/M/XL)} & \textbf{Yêu cầu phần cứng \& Quyền riêng tư} \\
+\midrule
+CP-VTON~\cite{wang2018cpvton} & TPS Warping + UNet tổng hợp ($256\times192$) & Không hỗ trợ & Không, kéo khít mặt nạ thân & Cần GPU cho huấn luyện và suy luận nhanh \\
+VITON-HD~\cite{choi2021vitonhd} & TPS + ALIAS Generator ($1024\times768$) & Không hỗ trợ & Không, ép vừa đường bao thân & Cần GPU VRAM cao, nặng khi chạy CPU \\
+HR-VITON~\cite{lee2022hrviton} & Optical Flow đồng thời với phân vùng & Không hỗ trợ & Không có bảng thông số cỡ & Cần GPU, thường triển khai dạng dịch vụ web \\
+IDM-VTON~\cite{choi2024idmvton} & Mô hình khuếch tán + Attention kép & Không hỗ trợ & Không, ưu tiên thẩm mỹ vừa vặn & Đòi hỏi GPU mạnh, khó chạy cục bộ trên CPU \\
+Đo cơ thể 2D từ ảnh & Hình bóng 2 góc + hồi quy / elip & Chủ yếu nhập chiều cao tay & Chỉ gợi ý nhãn cỡ, không thử áo & Nhẹ, nhưng thiếu đối chứng trực quan áo thật \\
+\textbf{Đề tài này} & \textbf{Affine / Homography / Delaunay + Blending cổ điển} & \textbf{Đa chế độ: Thẻ chuẩn ID-1, Chiều cao, Hybrid} & \textbf{Giữ tỉ lệ vật lý True-Scale + Fit Verdict \& độ tin cậy} & \textbf{100\% cục bộ trên CPU, xử lý RAM, tự động ẩn danh} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Từ đối chiếu trên, khoảng trống nghiên cứu thể hiện ở ba điểm: các hệ thống thử đồ ảo hiện đại ưu tiên ảnh đẹp bằng cách kéo giãn nhưng bỏ qua tính trung thực kích cỡ; các công cụ đo cơ thể chưa gắn chặt kết quả đo vào bước biến dạng áo theo đúng tỉ lệ vật lý; và phần lớn hệ thống học sâu hiện đại chưa phù hợp để chạy cục bộ hoàn toàn trên CPU phổ thông với yêu cầu bảo mật ảnh cá nhân. Đề tài này lấp khoảng trống đó bằng cách kết nối trực tiếp hiệu chuẩn tỉ lệ thực tế, đo cơ thể ba góc nhìn, đánh giá độ vừa vặn có giải thích và biến dạng hình học giữ tỉ lệ thật trong một pipeline gọn nhẹ chạy cục bộ.

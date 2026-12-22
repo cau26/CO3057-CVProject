@@ -1,0 +1,159 @@
+\section{Background and Related Work}
+\label{sec:background}
+
+\textit{This chapter reviews the computer vision foundations directly applied in the proposed pipeline and surveys related work in virtual try-on and image-based body measurement. Section~\ref{sec:bg-classical} covers classical image processing, segmentation, geometric warping, blending, color transfer, and ellipse circumference approximation from the CO3057 curriculum. Section~\ref{sec:bg-pose} introduces lightweight single-stage pose estimation and instance segmentation suitable for CPU inference. Section~\ref{sec:bg-related} compares representative virtual try-on and anthropometric systems to clarify the research gap addressed by this project.}
+
+% ===========================================================================
+\subsection{\textbf{Classical Computer Vision Foundations}}
+\label{sec:bg-classical}
+
+\subsubsection{Spatial Filtering, Edge Detection, and Contour Geometry}
+
+In digital image processing~\cite{szeliski2022cv}, spatial filtering suppresses sensor noise and emphasizes structural boundaries prior to geometric extraction. Two-dimensional Gaussian filtering convolves the image with a normalized isotropic Gaussian kernel $G_\sigma$ to attenuate high-frequency noise while preserving edge localization better than uniform box averaging:
+\begin{equation}
+    G_\sigma(x, y) = \frac{1}{2\pi\sigma^2}\exp\left(-\frac{x^2 + y^2}{2\sigma^2}\right).
+    \label{eq:bg-gaussian}
+\end{equation}
+In addition, Contrast Limited Adaptive Histogram Equalization, abbreviated CLAHE~\cite{zuiderveld1994clahe}, enhances local contrast in shadowed regions while clipping histogram bins to avoid amplifying background noise.
+
+To detect crisp rectangular contours such as a standardized reference card, Canny edge detection~\cite{canny1986edge} combines Gaussian smoothing from~(\ref{eq:bg-gaussian}) with Sobel spatial derivatives $G_x, G_y$ to compute gradient magnitude and orientation:
+\begin{equation}
+    \|\nabla I\| = \sqrt{G_x^2 + G_y^2}, \qquad \theta = \operatorname{atan2}(G_y, G_x),
+    \label{eq:bg-gradient}
+\end{equation}
+followed by non-maximum suppression and dual-threshold hysteresis linking. When a card shares similar grayscale luminance with the torso or background, transforming the patch into CIE Lab space allows edge extraction across the lightness channel $L$ and chrominance channels $a, b$ before taking their logical union. Closed contours extracted hierarchically are approximated into polygons via the Douglas--Peucker algorithm and filtered using two geometric shape descriptors, solidity and extent:
+\begin{equation}
+    \text{Solidity} = \frac{A_{\text{contour}}}{A_{\text{hull}}}, \qquad \text{Extent} = \frac{A_{\text{contour}}}{A_{\text{bbox}}},
+    \label{eq:bg-solidity-extent}
+\end{equation}
+where $A_{\text{contour}}$ and $A_{\text{hull}}$ denote contour area and convex-hull area, while $A_{\text{bbox}}$ denotes the area of the approximated convex quadrilateral or minimum-area enclosing rectangle.
+
+\subsubsection{Image Segmentation and Mathematical Morphology}
+
+Foreground-background segmentation isolates both the standing subject and the flat-lay garment. For garments photographed over relatively uniform surfaces, color-distance thresholding relative to border pixels combined with Otsu's threshold executes rapidly. For cluttered scenes, GrabCut~\cite{rother2004grabcut} models foreground and background color distributions via Gaussian Mixture Models and minimizes a graph-cut energy objective iteratively:
+\begin{equation}
+    E(\boldsymbol{\alpha}, \mathbf{k}, \boldsymbol{\theta}, \mathbf{z}) = U(\boldsymbol{\alpha}, \mathbf{k}, \boldsymbol{\theta}, \mathbf{z}) + V(\boldsymbol{\alpha}, \mathbf{z}),
+    \label{eq:bg-grabcut}
+\end{equation}
+where the data term $U$ scores color likelihoods of pixels $\mathbf{z}$ under label assignments $\boldsymbol{\alpha}$ and mixture parameters $\boldsymbol{\theta}$, while the smoothness term $V$ penalizes label discontinuities between color-similar neighbors.
+
+Binary masks from segmentation often contain isolated speckles or internal holes. Mathematical morphology cleans these masks using opening and closing defined from erosion $\ominus$ and dilation $\oplus$ with a structuring element $B$:
+\begin{equation}
+    A \circ B = (A \ominus B) \oplus B, \qquad A \bullet B = (A \oplus B) \ominus B.
+    \label{eq:bg-morphology}
+\end{equation}
+Opening $A \circ B$ removes isolated exterior speckles, closing $A \bullet B$ bridges narrow boundary breaks, and subsequent flood-fill hole filling with largest-connected-component retention yields a clean foreground silhouette.
+
+\subsubsection{Geometric Warping, Blending, and Color Transfer}
+
+Transferring a flat-lay garment onto a target torso relies on two-dimensional inverse warping with bilinear interpolation, avoiding the destination holes typical of forward splatting~\cite{szeliski2022cv}. A projective Homography maps homogeneous source coordinates $(x, y, 1)^\top$ to target coordinates $(x', y', 1)^\top$ through a $3 \times 3$ matrix with 8 degrees of freedom determined by four point correspondences:
+\begin{equation}
+    \begin{bmatrix} x' \\ y' \\ 1 \end{bmatrix} \sim \mathbf{H} \begin{bmatrix} x \\ y \\ 1 \end{bmatrix} =
+    \begin{bmatrix}
+        h_{11} & h_{12} & h_{13} \\
+        h_{21} & h_{22} & h_{23} \\
+        h_{31} & h_{32} & 1
+    \end{bmatrix}
+    \begin{bmatrix} x \\ y \\ 1 \end{bmatrix}.
+    \label{eq:bg-homography}
+\end{equation}
+Setting $h_{31} = h_{32} = 0$ reduces~(\ref{eq:bg-homography}) to an Affine transform with 6 degrees of freedom estimated from three non-collinear correspondences, preserving parallelism while coupling chest and hem widths. To model local non-linear variation across shoulders, chest, waist, and hem, control vertices are partitioned via $O(n \log n)$ Delaunay triangulation and warped by piecewise affine transforms per triangle.
+
+Direct binary pasting of a warped garment creates harsh seam discontinuities. Three classical compositing methods from CO3057 address boundary transitions:
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Alpha Feathering:} Smooths the binary mask into a continuous alpha map $\alpha(x, y) \in [0, 1]$ using a Gaussian kernel and blends source $I_{\text{src}}$ with background $I_{\text{dst}}$ linearly:
+    \begin{equation}
+        I_{\text{out}}(x, y) = \alpha(x, y)\, I_{\text{src}}(x, y) + \bigl(1 - \alpha(x, y)\bigr)\, I_{\text{dst}}(x, y).
+        \label{eq:bg-feathering}
+    \end{equation}
+    \item \textbf{Multi-Band Laplacian Pyramid Blending:} Introduced by Burt and Adelson~\cite{burt1983spline}, decomposes both images into Laplacian pyramids $L_{\text{src}}^{(l)}, L_{\text{dst}}^{(l)}$ and the mask into a Gaussian pyramid $G_\alpha^{(l)}$, blending each frequency band independently before coarse-to-fine reconstruction:
+    \begin{equation}
+        L_{\text{out}}^{(l)} = G_\alpha^{(l)}\, L_{\text{src}}^{(l)} + \bigl(1 - G_\alpha^{(l)}\bigr)\, L_{\text{dst}}^{(l)}.
+        \label{eq:bg-pyramid}
+    \end{equation}
+    \item \textbf{Gradient-Domain Poisson Blending:} Proposed by P\'erez et al.~\cite{perez2003poisson}, solves a variational problem over the mask interior $\Omega$ matching target gradients $\mathbf{v} = \nabla I_{\text{src}}$ under Dirichlet boundary conditions anchored to $I_{\text{dst}}$:
+    \begin{equation}
+        \min_{f} \iint_{\Omega} \bigl\|\nabla f - \mathbf{v}\bigr\|^2 \, dx\,dy \qquad \text{subject to } f\big|_{\partial\Omega} = I_{\text{dst}}\big|_{\partial\Omega}.
+        \label{eq:bg-poisson}
+    \end{equation}
+\end{itemize}
+
+To reduce ambient illumination mismatch between separate product and user photographs, statistical color transfer by Reinhard et al.~\cite{reinhard2001color} aligns channel means $\mu$ and standard deviations $\sigma$ in decorrelated CIE Lab space:
+\begin{equation}
+    \hat{c}_k = \frac{\sigma_{t,k}}{\sigma_{s,k}}\,(c_k - \mu_{s,k}) + \mu_{t,k}, \qquad k \in \{L, a, b\}.
+    \label{eq:bg-reinhard}
+\end{equation}
+For apparel try-on, chrominance transfer weights on $a, b$ must be attenuated heavily to avoid distorting the garment's original dye color.
+
+\subsubsection{Ellipse Circumference Approximation for Multi-View Measurement}
+
+When estimating torso girths from orthogonal frontal and lateral photographs, horizontal cross-sections at chest, waist, and hip levels are modeled as ellipses with semi-axes $a = W/2$ and $b = D/2$, where $W$ is frontal breadth and $D$ is lateral depth. Rather than evaluating a complete elliptic integral of the second kind, Ramanujan's closed-form approximation~\cite{ramanujan1914modular} provides a fast and accurate girth estimate:
+\begin{equation}
+    C \approx \pi \left[ 3(a + b) - \sqrt{(3a + b)(a + 3b)} \right].
+    \label{eq:bg-ramanujan}
+\end{equation}
+Across typical human torso aspect ratios $a/b \in [1.1, 1.8]$, the mathematical approximation error of~(\ref{eq:bg-ramanujan}) stays below $0.05\%$.
+
+% ===========================================================================
+\subsection{\textbf{Lightweight Pose Estimation and Instance Segmentation}}
+\label{sec:bg-pose}
+
+In object detection taxonomies covered in CO3057, two-stage architectures such as Faster R-CNN~\cite{ren2015fasterrcnn} achieve strong accuracy at substantial CPU inference cost. Single-stage architectures such as YOLO predict bounding boxes, class probabilities, and auxiliary outputs in one forward pass, offering a markedly better latency-accuracy tradeoff on consumer CPUs.
+
+Pretrained nano variants of Ultralytics YOLOv8~\cite{jocher2023yolov8} align directly with the local CPU constraint of this project:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{YOLOv8n-pose:} An anchor-free single-stage keypoint detector with a checkpoint size of roughly $6.5\text{~MB}$ that predicts person bounding boxes and 17 COCO skeletal keypoints with per-joint confidences across all three views without task-specific retraining.
+    \item \textbf{YOLOv8n-seg:} A lightweight instance segmentation network of roughly $6.7\text{~MB}$ that predicts $K$ shared full-image mask prototypes $P_k$ alongside per-instance linear coefficients $c_{i,k}$, reconstructing each person mask through a sigmoid activation $\sigma$:
+    \begin{equation}
+        M_i = \sigma\!\left(\sum_{k=1}^{K} c_{i,k}\, P_k\right).
+        \label{eq:bg-yoloseg}
+    \end{equation}
+    This formulation separates foreground silhouettes rapidly on CPU and remains considerably more resilient to cluttered indoor backgrounds than purely color-driven GrabCut.
+\end{itemize}
+
+Combining inference-only execution of these two compact networks with classical geometric processing keeps total model storage under $15\text{~MB}$ and eliminates GPU training requirements.
+
+% ===========================================================================
+\subsection{\textbf{Related Work on Virtual Try-On and Body Measurement}}
+\label{sec:bg-related}
+
+Prior research related to this project largely separates into deep generative virtual try-on and image-based anthropometric estimation. All benchmark scores cited below are figures reported by the original authors on their respective public benchmarks, not re-executions in this project.
+
+\subsubsection{Deep Learning Virtual Try-On Systems}
+
+Early two-dimensional deep try-on systems decomposed the task into geometric warping and synthesis. CP-VTON by Wang et al.~\cite{wang2018cpvton} trains a geometric matching network to regress Thin-Plate Spline (TPS) parameters aligning the flat garment to the target torso, followed by a try-on synthesis network. The authors reported a $77.38\%$ human preference rate over VITON at $256 \times 192$ resolution, though low resolution and boundary artifacts remained limiting.
+
+To reach $1024 \times 768$ resolution, VITON-HD by Choi et al.~\cite{choi2021vitonhd} introduced ALIAS normalization to handle garment-torso misalignment. Building on that framework, HR-VITON by Lee et al.~\cite{lee2022hrviton} jointly predicts optical flow and target segmentation to suppress waist-squeezing and occlusion artifacts, reporting an unpaired FID of $10.91$ on $1024 \times 768$ VITON-HD in the original paper. More recently, IDM-VTON by Choi et al.~\cite{choi2024idmvton} adapted latent diffusion models with dual attention mechanisms to preserve intricate garment textures in unconstrained scenes, reporting unpaired FID scores of $6.29$ on VITON-HD and $8.64$ on DressCode.
+
+A shared limitation across all four architectures is that their warping and generation objectives force the garment to fit the wearer's silhouette mask regardless of garment size. Because physical garment charts in centimeters and metric pixel-to-centimeter calibration are absent from their inputs, these models cannot convey size differences across S, M, and XL. Furthermore, diffusion-based architectures such as IDM-VTON require substantial GPU memory, making offline CPU execution on personal laptops impractical.
+
+\subsubsection{Image-Based Anthropometric Body Measurement}
+
+In parallel with VTON, anthropometric systems estimate body measurements from frontal and lateral images paired with manually entered height. Silhouette-based pipelines such as Ruiz et al.~\cite{ruiz2022bodym} predict girth and breadth metrics directly from orthogonal silhouettes, while parametric 3D human body models such as SMPL~\cite{loper2015smpl} fit a deformable mesh to extract surface circumferences. Two-dimensional silhouette methods remain sensitive to loose clothing, background leakage, and user height-entry errors when no physical scale reference cross-check is present. Moreover, body-measurement tools typically stop at numeric outputs or text size labels rather than coupling metric measurements directly into true-scale visual try-on.
+
+\subsubsection{Comparative Analysis and Research Gap}
+
+Table~\ref{tab:related-work-comparison} contrasts representative prior work against the proposed prototype across five criteria central to this project.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Comparison of related virtual try-on and body measurement approaches against the proposed prototype.}
+\label{tab:related-work-comparison}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{System / Group} & \textbf{Warping \& Synthesis Mechanism} & \textbf{Metric cm/px Calibration} & \textbf{Size Transparency (S/M/XL)} & \textbf{Hardware \& Privacy Profile} \\
+\midrule
+CP-VTON~\cite{wang2018cpvton} & TPS warping + UNet synthesis ($256\times192$) & Not supported & None; stretches to torso mask & Requires GPU for training and fast inference \\
+VITON-HD~\cite{choi2021vitonhd} & TPS + ALIAS generator ($1024\times768$) & Not supported & None; conforms to torso silhouette & High-VRAM GPU; heavy on CPU \\
+HR-VITON~\cite{lee2022hrviton} & Joint optical flow and segmentation & Not supported & No physical size-chart input & GPU-oriented; typically cloud-hosted \\
+IDM-VTON~\cite{choi2024idmvton} & Diffusion model + dual attention & Not supported & None; optimizes visual fit aesthetic & Demands strong GPU; impractical locally on CPU \\
+2D Body Measurement & 2-view silhouettes / regression or 3D mesh & Mostly manual height input & Text size label only; no try-on preview & Lightweight, but lacks visual garment fit check \\
+\textbf{This Project} & \textbf{Affine / Homography / Delaunay + classical blending} & \textbf{Multi-mode: ID-1 card, Height, Hybrid} & \textbf{True-Scale rendering + Fit Verdict \& confidence} & \textbf{100\% local CPU, RAM-only loading, auto-anonymization} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Three clear gaps emerge from this comparison: generative try-on models optimize visual plausibility through auto-stretching at the expense of physical size fidelity; anthropometric tools do not connect metric estimates to true-scale garment warping; and modern diffusion pipelines remain poorly suited for private, offline CPU execution. This project addresses those gaps by unifying multi-mode metric calibration, three-view measurement, explainable fit scoring, and true-scale classical warping in a single local CPU workflow.

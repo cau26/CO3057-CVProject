@@ -1,0 +1,210 @@
+\section{Proposed Methodology and System Design}
+\label{sec:method}
+
+\textit{This chapter translates the objectives from Chapter~\ref{sec:intro} and foundations from Chapter~\ref{sec:background} into a complete top-down system design. Section~\ref{sec:requirements} specifies functional, non-functional, privacy, and data requirements together with evaluation criteria. Section~\ref{sec:formulation} formalizes multi-mode scale calibration, multi-view body measurement with arm subtraction, size-aware fit scoring, and auto-stretch versus true-scale warping. Section~\ref{sec:design} presents the overall subject-first architecture, shared data contracts, and end-to-end orchestration algorithm.}
+
+% ===========================================================================
+\subsection{\textbf{Requirements Analysis}}
+\label{sec:requirements}
+
+\subsubsection{Functional Requirements}
+
+The system is decomposed into six functional requirement groups aligned with the project objectives:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{In-memory multi-format preprocessing:} Load standard image formats including \texttt{.jpg}, \texttt{.png}, \texttt{.webp}, and \texttt{.bmp} directly into RAM, correct EXIF orientation automatically, downscale working buffers with anti-aliasing, and retain the full-resolution front image in memory for reference-card detection.
+    \item \textbf{Three-view pose and silhouette extraction:} Extract 17 COCO keypoints and clean foreground masks across \texttt{Front}, \texttt{Side}, and \texttt{Back} views while allowing controlled switching between lightweight deep segmentation and classical GrabCut for comparative evaluation.
+    \item \textbf{Multi-mode calibration with safety guards:} Support \texttt{atm\_card} calibration using an ISO/IEC 7810 ID-1 card, \texttt{height} calibration using user-supplied height, and \texttt{hybrid} cross-checking. Invalid or occluded card detections must trigger safe fallback to height-based calibration.
+    \item \textbf{Multi-view measurement and size-aware fit assessment:} Estimate height, front and back shoulder widths, torso length, and three circumferences $V_1, V_2, V_3$. Compare measurements against garment charts spanning \texttt{XS} to \texttt{XL} across both male/unisex and female profiles, prioritizing non-tight recommendations with an explicit confidence breakdown.
+    \item \textbf{Garment segmentation, true-scale warping, and blending:} Isolate flat-lay garments, extract structural anchors, and compare \texttt{true\_scale} against \texttt{auto\_stretch} across three geometric warpers and four blending operators with optional illumination harmonization.
+    \item \textbf{Anonymized diagnostics and quantitative export:} Produce anonymized diagnostic panels displaying pose, masks, scanlines, and fit verdicts alongside structured \texttt{metrics.json} logs capturing measurement error, seam energy, and per-stage latency.
+\end{enumerate}
+
+\subsubsection{Non-Functional Requirements and Privacy-by-Design}
+
+Non-functional constraints center on local execution and user privacy:
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{100\% local CPU execution:} Every stage from image loading to compositing executes locally on CPU with no external cloud API calls or network uploads once the lightweight model weights are present.
+    \item \textbf{Privacy-by-Design:} Raw user photographs remain exclusively in RAM during inference and are never copied to disk by the pipeline. Every exported diagnostic or try-on image applies Gaussian blurring to the face region and reference-card interior by default.
+\end{itemize}
+
+\subsubsection{Data Requirements and Constraints}
+
+Valid two-dimensional geometric estimation imposes three input assumptions:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{User photographs:} Three full-body views comprising \texttt{Front}, \texttt{Side}, and \texttt{Back}. Under standard capture conditions, the subject wears fitted clothing, stands upright, and separates both arms slightly from the waist so arm silhouettes do not merge into the torso. On the \texttt{Front} image, an ISO/IEC 7810 ID-1 card measuring $8.56\text{~cm} \times 5.398\text{~cm}$~\cite{iso7810} is held flat in the body plane without finger occlusion over its corners or forward camera displacement.
+    \item \textbf{Garment image and size chart:} A top-down flat-lay shirt image on a contrasting surface paired with a JSON size chart specifying shoulder width, chest girth, waist girth, and garment length in centimeters.
+    \item \textbf{Scope constraints:} The prototype targets static images of upper-body shirts, assumes an approximately level camera height, and performs two-dimensional planar warping without three-dimensional fabric wrinkle simulation.
+\end{itemize}
+
+\subsubsection{Evaluation Criteria}
+\label{sec:evaluation}
+
+Table~\ref{tab:eval-criteria} defines the six quantitative metrics used to evaluate the three project objectives.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Quantitative evaluation criteria mapped to project objectives. Arrows indicate optimization direction: $\downarrow$ lower is better, $\uparrow$ higher is better.}
+\label{tab:eval-criteria}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.9cm} >{\centering\arraybackslash}p{1.1cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Metric} & \textbf{Dir.} & \textbf{Unit / Formula} & \textbf{Evaluation Purpose} \\
+\midrule
+Measurement MAE \& Relative Error & $\downarrow$ & cm and \% vs.~tape ground truth & Quantifies scale calibration and 7-metric body measurement accuracy \\
+Intersection over Union (IoU) & $\uparrow$ & $[0, 1]$ vs.~\texttt{YOLOv8n-seg} reference mask & Measures agreement between classical \texttt{GrabCut} and \texttt{YOLOv8n-seg} silhouettes \\
+True-Scale Size Consistency & $\uparrow$ & Target width, length, mask area (px) & Verifies monotonic visual scaling across sizes rather than invariance \\
+Anchor Alignment Error & $\downarrow$ & Mean L2 distance (px) & Verifies exact numerical vertex interpolation of Affine, Homography, and Delaunay \\
+Seam Energy & $\downarrow$ & $\overline{|\partial_x I| + |\partial_y I|}$ on a 4~px seam ring & Quantifies intensity discontinuity along the compositing boundary using a $5\times 5$ ellipse \\
+Per-Stage Latency \& FPS & $\downarrow$ / $\uparrow$ & ms/stage and frames/sec & Profiles CPU bottlenecks and evaluates feasibility for real-time extension \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ===========================================================================
+\subsection{\textbf{Problem Formulation}}
+\label{sec:formulation}
+
+\subsubsection{Multi-Mode Scale Calibration and Cross-View Propagation}
+
+Let $H_{\text{px}}^{(v)}$ denote pixel silhouette height on view $v \in \{\text{front}, \text{side}, \text{back}\}$. When a reference card quadrilateral is detected on the front image with long side $L_{\text{px}}$ and short side $S_{\text{px}}$, ISO/IEC 7810 ID-1 defines physical dimensions $W_{\text{card}} = 8.56\text{~cm}$ and $H_{\text{card}} = 5.398\text{~cm}$, corresponding to aspect ratio $r^* = 1.5858$. In handheld photographs, out-of-plane yaw rotation foreshortens the horizontal long side more severely than the vertical short side; averaging both ratios therefore inflates the scale factor. To compensate single-axis tilt, the system computes:
+\begin{equation}
+    s_{\text{card}} = \min\left(\frac{W_{\text{card}}}{L_{\text{px}}},\; \frac{H_{\text{card}}}{S_{\text{px}}}\right) \quad \text{(cm/px)}.
+    \label{eq:card-scale}
+\end{equation}
+Every card candidate must pass an anthropometric sanity guard requiring implied height $H_{\text{implied}} = s_{\text{card}} \cdot H_{\text{px}}^{(\text{front})} \in [120, 220]\text{~cm}$; candidates outside this range are rejected to eliminate finger-occluded or spurious rectangles.
+
+When user height $H_{\text{user}}$ is supplied, height-based scale is $s_{\text{height}} = H_{\text{user}} / H_{\text{px}}^{(\text{front})}$. Under \texttt{hybrid} mode, relative discrepancy $\delta = |s_{\text{card}} - s_{\text{height}}| / s_{\text{height}} \times 100\%$ is compared against warning threshold $\tau = 8.0\%$:
+\begin{equation}
+    s_{\text{front}} =
+    \begin{cases}
+        0.60\, s_{\text{card}} + 0.40\, s_{\text{height}}, & \text{if } \delta \le \tau, \\
+        0.30\, s_{\text{card}} + 0.70\, s_{\text{height}}, & \text{if } \delta > \tau.
+    \end{cases}
+    \label{eq:hybrid-scale}
+\end{equation}
+If no valid card is found while $H_{\text{user}}$ is available, both \texttt{atm\_card} and \texttt{hybrid} modes fall back safely to $s_{\text{front}} = s_{\text{height}}$ under label \texttt{height\_fallback}, lowering calibration confidence to $0.65$ when the full body is visible or $0.45$ if lower limbs are cropped. Once front height $H_{\text{cm}} = s_{\text{front}} \cdot H_{\text{px}}^{(\text{front})}$ is established, metric scale propagates automatically to side and back views without requiring the user to hold the card again:
+\begin{equation}
+    s_{v} = \frac{H_{\text{cm}}}{H_{\text{px}}^{(v)}}, \qquad v \in \{\text{side}, \text{back}\}.
+    \label{eq:cross-view-prop}
+\end{equation}
+This propagation automatically compensates camera-distance shifts between the three photographs.
+
+\subsubsection{Multi-View Body Measurement with Arm Subtraction}
+
+Scanning raw silhouettes horizontally across chest or waist rows on \texttt{Front} and \texttt{Back} views risks merging adjacent arms into the torso span. To prevent arm contamination, the system carves out upper-arm and forearm strokes along skeletal segments starting $18\%$ below each shoulder joint so the outer shoulder cap remains intact, while protecting an inner torso core polygon shrunk horizontally to $82\%$ between the four shoulder and hip keypoints.
+
+Let $y_{\text{sh}}$ and $y_{\text{hip}}$ denote mid-shoulder and mid-hip vertical coordinates. Torso length is measured from their vertical separation scaled to centimeters. Horizontal scanlines for chest, waist, and hip are placed at fractional distances $0.32$, $0.68$, and $1.00$ from $y_{\text{sh}}$ toward $y_{\text{hip}}$. At each level $k \in \{\text{chest}, \text{waist}, \text{hip}\}$, frontal breadth $W_k^{(\text{front})}$ and rear breadth $W_k^{(\text{back})}$ are averaged into $W_k = \frac{1}{2}\left(W_k^{(\text{front})} + W_k^{(\text{back})}\right)$ and paired with lateral depth $D_k^{(\text{side})}$ inside Ramanujan's formula~(\ref{eq:bg-ramanujan}) to yield girths $V_1, V_2, V_3$. Effective shoulder width for fit assessment takes $W_{\text{sh}}^{\text{eff}} = \max\left(W_{\text{sh}}^{(\text{front})}, W_{\text{sh}}^{(\text{back})}\right)$ so broad-backed subjects are not recommended tight shoulders.
+
+\subsubsection{Fit Engine Scoring and Confidence Formulation}
+
+For each candidate size $c \in \{\text{XS}, \text{S}, \text{M}, \text{L}, \text{XL}\}$, the fit engine computes zone ratios $r_z = G_{c,z} / B_z$ across $z \in \{\text{shoulder}, \text{chest}, \text{waist}\}$, where $G_{c,z}$ is the garment specification and $B_z$ is the measured body dimension, plus length excess $\Delta L = G_{c,\text{len}} - B_{\text{torso}}$. Each zone is classified into \texttt{Too Tight}, \texttt{Slim Fit}, \texttt{Regular Fit}, or \texttt{Oversized} using profile-specific thresholds for \texttt{male\_unisex} and \texttt{female}.
+
+Total size penalty enforces asymmetric aversion to tightness via $\lambda_{\text{tight}} = 2.5$:
+\begin{equation}
+    P(c) = \sum_{z \in \{\text{sh}, \text{ch}, \text{wa}\}} w_z \, \phi\left(r_z, r_z^*, \text{status}_z\right) + \phi_{\text{len}}(\Delta L),
+    \label{eq:fit-penalty}
+\end{equation}
+with weights $w_{\text{sh}} = 0.35$, $w_{\text{ch}} = 0.35$, $w_{\text{wa}} = 0.25$ and ideal \texttt{Regular Fit} midpoints $r_z^*$. Letting $e_z = |r_z - r_z^*|$, the zone penalty $\phi$ equals $\lambda_{\text{tight}}(1 + 4 e_z)$ when \texttt{Too Tight}, $1.2 e_z$ when \texttt{Oversized}, and $e_z$ when \texttt{Slim Fit} or \texttt{Regular Fit}. For garment length, defining $e_{\text{len}} = |\Delta L - \Delta L^*| / 30$ relative to the ideal length margin midpoint $\Delta L^*$, the length term equals $\phi_{\text{len}}(\Delta L) = 0.20\,\lambda_{\text{tight}}(0.5 + e_{\text{len}})$ when classified as too short and $0.10\,e_{\text{len}}$ otherwise. The recommended size minimizes $P(c)$. For overall verdict classification, any \texttt{Too Tight} zone among shoulder, chest, or waist yields \texttt{Too Tight}; two or more \texttt{Oversized} or \texttt{Slim Fit} zones yield the corresponding label; otherwise the verdict is \texttt{Regular Fit}. A short length flags \texttt{has\_tight\_zone} and adds penalty without overriding the three-zone torso verdict.
+
+Recommendation confidence combines four transparent evidence terms:
+\begin{equation}
+    \text{Conf} = \text{clip}\Big(100 \times \big(0.35\, c_{\text{calib}} + 0.35\, c_{\text{meas}} + 0.20\, c_{\text{margin}} + 0.10\, c_{\text{body}}\big),\; 15,\; 98\Big),
+    \label{eq:fit-conf}
+\end{equation}
+integrating calibration confidence $c_{\text{calib}}$, multi-view measurement confidence $c_{\text{meas}}$, penalty margin between best and runner-up sizes $c_{\text{margin}}$, and full-body visibility across all three views $c_{\text{body}}$.
+
+\subsubsection{Auto-Stretch Baseline vs. True-Scale Warping}
+
+The fundamental distinction between conventional try-on and size-aware try-on lies in target garment dimensions on the front view. Given flat garment chest panel width $G_{c,\text{chest}}/2$ and length $G_{c,\text{len}}$, pixel target dimensions are defined as:
+\begin{equation}
+    \left(W_{\text{dst}},\, L_{\text{dst}}\right) =
+    \begin{cases}
+        \left(\dfrac{G_{c,\text{chest}}}{2\, s_{\text{front}}},\; \dfrac{G_{c,\text{len}}}{s_{\text{front}}}\right), & \text{\texttt{true\_scale} mode}, \\[10pt]
+        \left(1.14 \cdot \dfrac{W_{\text{chest}}}{s_{\text{front}}},\; 1.24 \cdot H_{\text{torso,px}}^{(\text{front})}\right), & \text{\texttt{auto\_stretch} mode}.
+    \end{cases}
+    \label{eq:scale-modes}
+\end{equation}
+Under \texttt{auto\_stretch}, target dimensions depend strictly on the wearer's torso and remain invariant to garment size $c$. Under \texttt{true\_scale}, target dimensions scale directly with physical garment measurements divided by $s_{\text{front}}$, and destination anchors are rotated to match the wearer's shoulder angle.
+
+% ===========================================================================
+\subsection{\textbf{System Architecture and Pipeline Design}}
+\label{sec:design}
+
+\subsubsection{System Architecture Overview}
+
+The system employs a Subject-First Pipeline that localizes the person's pose and silhouette before searching for the reference card around detected wrists. Restricting card detection to wrist regions eliminates rectangular background clutter such as wall switches, laptops, and baseboards that otherwise trigger false matches in full-frame scans. Figure~\ref{fig:system-architecture} illustrates the nine-stage pipeline architecture.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.85cm and 0.85cm,
+    box/.style={rectangle, draw=black!75, fill=blue!6, rounded corners=3pt, minimum width=3.2cm, minimum height=1.0cm, align=center, font=\footnotesize},
+    guard/.style={diamond, draw=orange!80!black, fill=orange!10, aspect=2.3, align=center, font=\scriptsize, inner sep=2pt},
+    io/.style={rectangle, draw=teal!80!black, fill=teal!8, rounded corners=8pt, minimum width=3.4cm, minimum height=0.85cm, align=center, font=\footnotesize\bfseries},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+]
+    \node[io] (input) {Input: Front, Side, Back\\+ Flat Garment + Optional Height};
+    \node[box, below=0.6cm of input] (prep) {\textbf{1. Preprocessing}\\RAM Load, EXIF Fix, Resize};
+
+    \node[box, below left=0.85cm and 1.2cm of prep] (pose) {\textbf{2. 3-View Pose}\\YOLOv8n-pose (17 kps)};
+    \node[box, below=0.85cm of prep] (sil) {\textbf{3. 3-View Silhouette}\\YOLOv8n-seg / GrabCut + Morph};
+    \node[box, below right=0.85cm and 1.2cm of prep] (gseg) {\textbf{6. Garment Seg.}\\Lab+Otsu / GrabCut + 11 Anchors};
+
+    \node[box, below=0.95cm of sil, xshift=-1.8cm] (calib) {\textbf{4. Scale Calibration}\\Wrist-ROI Lab Canny / Height / Hybrid};
+    \node[guard, right=1.1cm of calib] (guard) {Height Guard\\120--220 cm?};
+
+    \node[box, below=1.2cm of calib] (meas) {\textbf{5. Multi-View Meas.}\\Arm Subtraction + Ramanujan};
+    \node[box, right=1.35cm of meas] (fit) {\textbf{7. Fit Engine}\\XS--XL Ranking + Confidence};
+
+    \node[box, below=0.95cm of meas, xshift=2.45cm] (warp) {\textbf{8. Geometric Warping}\\True-Scale / Auto-Stretch\\Affine / Homography / Delaunay};
+    \node[box, below=0.7cm of warp] (blend) {\textbf{9. Blending \& Anonymize}\\Direct / Feather / Pyramid / Poisson\\+ Reinhard Lab + Face/Card Blur};
+    \node[io, below=0.6cm of blend] (output) {Output: Anonymized Try-On, Fit Panel, metrics.json};
+
+    \draw[arr] (input) -- (prep);
+    \draw[arr] (prep) -| (pose);
+    \draw[arr] (prep) -- (sil);
+    \draw[arr] (prep) -| (gseg);
+    \draw[arr] (pose.south) |- (calib.west);
+    \draw[arr] (sil.south) -- ++(0,-0.4) -| (calib.north);
+    \draw[arr] (calib) -- (guard);
+    \draw[arr] (guard.south) -- ++(0,-0.28) -| node[pos=0.25, above, font=\scriptsize, fill=white, inner sep=1.5pt] {Valid / \texttt{height\_fallback}} (meas.north);
+    \draw[arr] (pose.south) |- (meas.west);
+    \draw[arr] (meas) -- (fit);
+    \draw[arr] (fit.south) |- ([yshift=1.5mm]warp.east);
+    \draw[arr] (gseg.east) -- ++(0.35,0) |- ([yshift=-1.5mm]warp.east);
+    \draw[arr] (warp) -- (blend);
+    \draw[arr] (blend) -- (output);
+\end{tikzpicture}
+}
+\caption{Overall subject-first architecture of the size-aware local virtual try-on pipeline.}
+\label{fig:system-architecture}
+\end{figure}
+
+\subsubsection{Unified Data Contracts and End-to-End Orchestration}
+
+Inter-module communication is enforced through structured dataclasses in \path{src/contracts.py} comprising \texttt{PreprocessedImage}, \texttt{PoseResult}, \texttt{SilhouetteResult}, \texttt{CardDetection}, \texttt{CalibrationResult}, \texttt{BodyMeasurements}, \texttt{GarmentSegResult}, \texttt{FitAssessment}, \texttt{WarpResult}, \texttt{BlendResult}, and the aggregate \texttt{PipelineResult}. Standardizing these contracts enables isolated unit testing on synthetic imagery and fine-grained per-stage timing instrumentation. Algorithm~\ref{alg:pipeline} summarizes the end-to-end execution sequence of \texttt{SizeAwareTryOnPipeline}.
+
+\begin{algorithm}[htbp]
+\caption{Multi-View Size-Aware Local Virtual Try-On Pipeline}
+\label{alg:pipeline}
+\begin{algorithmic}[1]
+\Require Views $I_F, I_S, I_B$; flat garment $I_G$; chart ID $g$; selected size $c$; optional height $H_{\text{user}}$; calibration, warp, and blend modes
+\Ensure \texttt{PipelineResult} containing body measurements, fit assessment, composite image, and stage timings
+\State Load $I_F, I_S, I_B, I_G$ in RAM, apply EXIF rotation, downscale max dimension $\le 1280\text{~px}$ \Comment{Keep $I_F^{\text{full}}$ for card ROI}
+\ForAll{$v \in \{\text{front}, \text{side}, \text{back}\}$}
+    \State $P_v \gets \textsc{DetectPose}(I_v)$ \Comment{17 COCO keypoints}
+    \State $M_v \gets \textsc{SegmentSilhouette}(I_v, P_v)$ \Comment{YOLO-seg / GrabCut + Morphology}
+\EndFor
+\State $K \gets \textsc{CalibrateMultiView}(I_F, I_F^{\text{full}}, P, M, H_{\text{user}})$ \Comment{Wrist-ROI + Guard $[120, 220]$~cm}
+\State $B \gets \textsc{ComputeBodyMeasurements}(P, M, K)$ \Comment{Arm subtraction + Ramanujan}
+\State $G_{\text{seg}} \gets \textsc{SegmentGarment}(I_G)$ \Comment{Background removal + 11 anchors}
+\State $F \gets \textsc{EvaluateFit}(B, K, P, g, c)$ \Comment{XS--XL scoring + Confidence \%}
+\State $W \gets \textsc{WarpGarment}(I_F, P_F, K, B, G_{\text{seg}}, F.\text{spec})$ \Comment{True-Scale / Auto-Stretch}
+\State $R \gets \textsc{BlendGarment}(I_F, W)$ \Comment{Direct / Feather / Pyramid / Poisson + Lab CT}
+\State \Return \texttt{PipelineResult}$(P, M, K, B, G_{\text{seg}}, F, W, R, \text{timings})$
+\end{algorithmic}
+\end{algorithm}

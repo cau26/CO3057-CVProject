@@ -1,24 +1,49 @@
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-\textit{Chương này tổng kết kết quả đạt được của đồ án và các hướng mở rộng tiếp theo. Mục~\ref{sec:summary} tóm lược toàn bộ quy trình thiết kế, hiện thực và thực nghiệm. Mục~\ref{sec:achievement} đối chiếu mức độ hoàn thành các mục tiêu đã đặt ra ở Chương~\ref{sec:intro}. Mục~\ref{sec:findings} tổng hợp các nhận định kỹ thuật chính rút ra từ số liệu đo được, và Mục~\ref{sec:future-work} trình bày hướng phát triển lên ứng dụng thử đồ trực tiếp qua webcam.}
+\textit{Chương này tổng kết kết quả bước đầu của đồ án, đánh giá thẳng thắn những hạn chế chưa giải quyết được và xác lập lộ trình hoàn thiện tiếp theo. Mục~\ref{sec:summary} tóm lược phạm vi thiết kế, hiện thực và thực nghiệm đã thực hiện. Mục~\ref{sec:achievement} đối chiếu trung thực mức độ đáp ứng với ba mục tiêu ở Chương~\ref{sec:intro}, phân định rõ phần đã chứng minh tính khả thi và phần chưa được kiểm chứng đầy đủ. Mục~\ref{sec:findings} tổng hợp các nhận định kỹ thuật rút ra từ số liệu đo đạc cùng hạn chế lớn nhất về dữ liệu. Cuối cùng, Mục~\ref{sec:future-work} chuyển toàn bộ các điểm còn thiếu sang lộ trình phát triển trong tương lai.}
 
 % ===========================================================================
 \subsection{\textbf{Summary}}
 \label{sec:summary}
-% TODO: Tóm tắt các thành phần đã hiện thực và bộ thực nghiệm đã hoàn thành.
+
+Đồ án đã xây dựng và chạy thử nghiệm một phiên bản nguyên mẫu trên ảnh tĩnh nhằm chứng minh tính khả thi kỹ thuật của hướng tiếp cận thử áo cục bộ có nhận thức kích cỡ trên CPU theo nguyên tắc bảo vệ quyền riêng tư ngay từ thiết kế. Quy trình xử lý kết hợp hai mô hình suy luận nhẹ gồm \texttt{YOLOv8n-pose} và \texttt{YOLOv8n-seg} với chuỗi thuật toán thị giác máy tính cổ điển gồm lọc không gian, dò biên Canny trên không gian màu CIE Lab, xử lý hình thái học, tách nền GrabCut, xấp xỉ elip Ramanujan, biến dạng ngược Affine, Homography, lưới tam giác Delaunay và các phương pháp hòa trộn Feathering, Laplacian Pyramid, Poisson cùng chuyển đổi màu Reinhard Lab. Kiến trúc 9 công đoạn xử lý của hệ thống được hiện thực qua 12 tệp mô-đun Python trong \path{src/} giao tiếp qua hợp đồng dữ liệu thống nhất, vượt qua 35 kiểm thử đơn vị và tích hợp trên dữ liệu tổng hợp, đồng thời được thử nghiệm bước đầu qua năm kịch bản đối chứng trên tập 9 bộ ảnh ba góc nhìn của 2 chủ thể nam và 2 mẫu áo thật. Các kết quả thu được mới dừng ở mức chứng minh tính khả thi trên quy mô nhỏ, chưa đủ điều kiện để đánh giá hiệu năng tổng quát trong môi trường triển khai rộng.
 
 % ===========================================================================
 \subsection{\textbf{Achievement of Objectives}}
 \label{sec:achievement}
-% TODO: Đối chiếu trực tiếp 3 mục tiêu ở Chương 1 bằng số liệu thực đo ở Chương 5.
+
+Đối chiếu thẳng thắn giữa kết quả hiện thực ở Chương~\ref{sec:impl} cùng thực nghiệm ở Chương~\ref{sec:experiments} với ba mục tiêu đặt ra ở Mục~\ref{sec:problem}, từng mục tiêu mới đạt ở mức chứng minh tính khả thi trên phạm vi hẹp và vẫn còn nhiều điểm chưa kiểm thử hết:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Mục tiêu thứ nhất về hiệu chuẩn tỉ lệ thật và đo cơ thể đa góc nhìn:} Ba chế độ \texttt{atm\_card}, \texttt{height} và \texttt{hybrid} cùng cơ chế khoanh vùng cổ tay, truyền chiều cao sang ba góc \texttt{Front}, \texttt{Side}, \texttt{Back} và hạ cấp an toàn \texttt{height\_fallback} đã vận hành ổn định trên bộ ảnh thử. Trên 2 chủ thể nam ở điều kiện trang phục gọn, chế độ \texttt{height} đạt MAE $3.97\text{~cm}$ và $4.90\text{~cm}$, chế độ \texttt{atm\_card} đạt sai số chiều cao $4.05\text{--}4.30\%$, chế độ \texttt{hybrid} đạt MAE $5.24\text{~cm}$ và $5.25\text{~cm}$, còn cả ba ca kiểm tra khắc nghiệt đều kích hoạt hạ cấp an toàn. Tuy nhiên, hệ thống chưa kiểm chứng được trên nhiều người có vóc dáng và điều kiện ánh sáng khác nhau; kết quả đo vai 2D vẫn bị hụt trên người có khuôn vai dày ở mức $43.98\text{~cm}$ so với $50.0\text{~cm}$, bộ dò thẻ vẫn dễ giảm độ chính xác khi thẻ nghiêng hoặc bị ngón tay che, và áo rộng thụng làm sai lệch vòng eo $V_2$ lên tới $+36.04\text{--}38.39\text{~cm}$.
+    \item \textbf{Mục tiêu thứ hai về tính minh bạch kích cỡ:} Bộ đánh giá \texttt{FitEngine} đã cài đặt bảng thông số cho hai hồ sơ \texttt{male\_unisex} và \texttt{female}, ưu tiên tránh cỡ chật và phân rã điểm tin cậy bốn thành phần. Trên Chủ thể~1 với bảng áo đo thật \texttt{tshirt\_measured\_real}, chế độ \texttt{true\_scale} cho thấy tính khả thi của việc phản ánh sự tăng đơn điệu kích thước áo từ cỡ \texttt{S} ở mức $269.1 \times 311.3\text{~px}$ đến cỡ \texttt{XL} ở mức $337.6 \times 379.8\text{~px}$, khác biệt rõ với chế độ \texttt{auto\_stretch} bất biến ở $208.1 \times 299.6\text{~px}$. Dù vậy, mục tiêu này chưa được kiểm chứng đầy đủ trên thực tế: hồ sơ nữ mới chỉ dừng ở kiểm thử logic trên dữ liệu tổng hợp mà chưa có chủ thể nữ thật; phần thử áo mới kiểm chứng trên 2 mẫu áo phông cơ bản; và biến dạng 2D chưa tái tạo được nếp nhăn vải 3D hay lớp cánh tay che trước thân áo.
+    \item \textbf{Mục tiêu thứ ba về xử lý cục bộ, quyền riêng tư và đánh giá định lượng:} Pipeline đã chạy hoàn toàn ngoại tuyến trên CPU, nạp ảnh gốc trong RAM không ghi bản sao xuống đĩa, mặc định làm mờ Gaussian vùng mặt cùng nội dung bên trong thẻ trên mọi ảnh xuất ra và loại trừ dữ liệu riêng tư qua \path{.gitignore}. Năm thực nghiệm đã cung cấp số đo cụ thể về MAE, IoU, sai số khớp điểm mốc, \texttt{Seam Energy} và thời gian chạy từng bước. Tuy vậy, tốc độ thử áo một góc chính diện đạt $3.37\text{~FPS}$ trên CPU Python thuần vẫn còn cách khá xa ngưỡng mượt của webcam thời gian thực, đồng thời các phương pháp hòa trộn biên mượt như \texttt{Poisson} và \texttt{Laplacian Pyramid} gặp hiện tượng lem màu hoặc quầng nền khiến hệ thống chưa đạt đồng thời độ mượt biên thấp và độ trung thực màu tuyệt đối.
+\end{enumerate}
 
 % ===========================================================================
-\subsection{\textbf{Key Findings}}
+\subsection{\textbf{Key Findings and Critical Limitations}}
 \label{sec:findings}
-% TODO: Các bài học kỹ thuật rút ra từ kết quả thực nghiệm (hiệu chuẩn, warping, blending, độ trễ CPU).
+
+Từ quá trình cài đặt và năm thực nghiệm đối chứng, báo cáo rút ra sáu nhận định kỹ thuật chính, đồng thời thừa nhận thẳng các giới hạn cốt lõi của hệ thống hiện tại:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Hạn chế lớn nhất của đề tài là thiếu tập dữ liệu thực tế đa dạng và rào cản quyền riêng tư khi thu thập:} Để đánh giá toàn diện một hệ thống đo cơ thể và thử áo đa góc nhìn, tập dữ liệu cần có ảnh toàn thân mặc đồ gọn sát người của nhiều cá nhân cả nam lẫn nữ kèm số đo thước dây chuẩn và nhiều mẫu trang phục thật. Hiện chưa có bộ dữ liệu công khai nào khớp đúng cấu trúc ba góc chụp màu kèm thẻ chuẩn này, trong khi việc tự thu thập ảnh cơ thể mặc đồ gọn từ nhiều tình nguyện viên gặp rào cản lớn về quyền riêng tư. Do đó, kết quả trong báo cáo mới mang tính chứng minh tính khả thi trên 2 chủ thể nam và chưa đại diện cho phổ vóc dáng thực tế.
+    \item \textbf{Thiết kế hướng chủ thể trước cải thiện đáng kể độ tin cậy dò thẻ trong phòng thật:} Khoanh vùng tìm kiếm quanh cổ tay trên ảnh độ phân giải gốc kết hợp dò biên Canny trên ba kênh CIE Lab và cổng chiều cao $[120, 220]\text{~cm}$ giúp loại bỏ các vật thể chữ nhật ở hậu cảnh và chặn ca thẻ bị ngón tay che suy ra chiều cao giả $296.5\text{~cm}$, nhưng vẫn chưa khắc phục được trường hợp thẻ xoay nghiêng góc lớn hoặc bị bóng lóa mạnh.
+    \item \textbf{Phân đoạn hình bóng học sâu nhẹ hiệu quả hơn hẳn GrabCut trên CPU:} \texttt{YOLOv8n-seg} nhanh hơn \texttt{GrabCut} từ $85$ đến $88$ lần, mất $230\text{--}252\text{~ms}$ so với $19.6\text{--}22.1\text{~giây}$, và tránh lỗi dính hậu cảnh làm tụt IoU xuống $0.699$ rồi đẩy sai cỡ áo từ \texttt{S} lên \texttt{XL}.
+    \item \textbf{Đo hình bóng 2D rất nhạy với độ rộng trang phục mặc khi chụp:} Áo rộng thụng làm phồng chu vi eo $V_2$ thêm $+36.04\text{~cm}$ đến $+38.39\text{~cm}$ và đẩy sai cỡ gợi ý lên \texttt{XL} dù điểm tin cậy vẫn ở mức cao, cho thấy hệ thống hiện chưa có cơ chế tự phát hiện người dùng đang mặc đồ rộng.
+    \item \textbf{Đánh đổi giữa mượt biên và trung thực màu sản phẩm khi hòa trộn:} \texttt{Poisson Clone} và \texttt{Laplacian Pyramid} hạ \texttt{Seam Energy} từ $79\%$ đến $84\%$ nhưng gây lem màu da và quầng màu vào thân áo. \texttt{Alpha Feathering} giữ màu vải thật tốt hơn ở mức $164.6\text{~ms}$, nhưng vẫn để lại độ tương phản biên cao hơn ở mức \texttt{Seam Energy} $215.07$.
+    \item \textbf{Độ trễ trên CPU tập trung vào tiền xử lý, suy luận mô hình và hòa trộn toàn khung hình:} Các bước hình học cốt lõi gồm đo cơ thể mất $12.46\text{~ms}$, chọn cỡ mất $0.23\text{~ms}$ và biến dạng lưới Delaunay mất $40.81\text{~ms}$ đều rất nhẹ; nút cổ chai chính nằm ở giải mã ảnh, suy luận \texttt{YOLOv8n-pose} và hòa trộn ảnh $1280\text{~px}$.
+\end{enumerate}
 
 % ===========================================================================
 \subsection{\textbf{Future Directions}}
 \label{sec:future-work}
-% TODO: Mở rộng sang webcam thời gian thực (tối ưu FPS, làm mượt theo thời gian giữa các khung hình), ước lượng độ dày/chu vi 3D từ hai góc nhìn, và đóng gói giao diện cục bộ cho thương mại điện tử.
+
+Toàn bộ các điểm chưa kiểm thử hết và các hạn chế kỹ thuật đã chỉ ra ở trên được chuyển thành ba nhóm công việc trọng tâm cho giai đoạn phát triển tiếp theo:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Mở rộng tập dữ liệu kiểm chứng đa dạng theo quy trình bảo vệ quyền riêng tư:} Xây dựng quy trình thu thập có văn bản đồng thuận của người tham gia và áp dụng ẩn danh khuôn mặt ngay tại thiết bị ghi hình. Mục tiêu là mở rộng dữ liệu kiểm chứng thực tế sang nhiều tình nguyện viên gồm cả nam và nữ với đa dạng chiều cao, vóc dáng, ánh sáng phòng và nhiều kiểu dáng áo hơn để hiệu chỉnh lại các ngưỡng đo vai, ngực, eo, hông cho từng giới tính, đồng thời bổ sung bước cảnh báo tự động khi người dùng mặc trang phục quá rộng.
+    \item \textbf{Tối ưu tốc độ sang chế độ webcam thời gian thực:} Xuất \texttt{YOLOv8n-pose} sang định dạng ONNX Runtime hoặc OpenVINO có lượng tử hóa INT8, giảm độ phân giải khung hình xem trước xuống $640\text{~px}$ và chỉ hòa trộn trong khung bao cục bộ quanh thân áo để cải thiện thông lượng từ $3.37\text{~FPS}$ hướng tới mức mượt $\ge 15\text{~FPS}$ trên CPU, kết hợp bộ lọc làm mượt theo thời gian như One Euro Filter nhằm giảm rung lắc khớp xương giữa các khung hình.
+    \item \textbf{Nâng cao tính chân thực thị giác và mở rộng phạm vi trang phục:} Tách thêm mặt nạ hai cánh tay trước để xếp lớp cánh tay đè lên thân áo khi tay đưa ra trước thân; nghiên cứu kỹ thuật bảo toàn màu sắc tốt hơn ở vùng biên áo; mở rộng bảng kích cỡ và lưới điểm mốc sang trang phục thân dưới như quần dài và chân váy; và đóng gói giao diện cục bộ kèm khung hướng dẫn tư thế trực quan trước khi chụp.
+\end{enumerate}

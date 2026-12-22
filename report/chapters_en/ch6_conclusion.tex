@@ -1,0 +1,49 @@
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+
+\textit{This chapter summarizes the prototype outcomes, candidly evaluates unresolved limitations, and outlines future development steps. Section~\ref{sec:summary} recaps the design, implementation, and experimental scope. Section~\ref{sec:achievement} maps results honestly against the three objectives defined in Chapter~\ref{sec:intro}, distinguishing demonstrated technical feasibility from unverified areas. Section~\ref{sec:findings} consolidates technical findings and the primary dataset constraint. Finally, Section~\ref{sec:future-work} converts remaining gaps into concrete future directions.}
+
+% ===========================================================================
+\subsection{\textbf{Summary}}
+\label{sec:summary}
+
+This project designed, implemented, and evaluated a static-image prototype to demonstrate the technical feasibility of privacy-first, size-aware local virtual try-on on CPU. The pipeline combines two lightweight pretrained neural models, \texttt{YOLOv8n-pose} and \texttt{YOLOv8n-seg}, with classical computer vision algorithms including spatial filtering, CIE Lab Canny edge detection, morphological refinement, GrabCut segmentation, Ramanujan ellipse approximation, inverse Affine, Homography, and Delaunay piecewise affine warping, plus Alpha Feathering, Laplacian Pyramid blending, Poisson seamless cloning, and Reinhard Lab color transfer. The 9-stage architecture is implemented across 12 Python modules in \path{src/} sharing unified data contracts, passes 35 automated unit and integration tests on synthetic data, and underwent five controlled experiments on 9 real three-view capture sets from 2 male subjects and 2 physical T-shirts. These findings establish small-scale technical feasibility rather than generalizable deployment performance.
+
+% ===========================================================================
+\subsection{\textbf{Achievement of Objectives}}
+\label{sec:achievement}
+
+Evaluating the implementation in Chapter~\ref{sec:impl} and experimental findings in Chapter~\ref{sec:experiments} candidly against the three objectives in Section~\ref{sec:problem} shows that each objective is demonstrated on a narrow scope with clear gaps remaining:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Objective 1: True-scale calibration and multi-view body measurement.} All three calibration modes (\texttt{atm\_card}, \texttt{height}, and \texttt{hybrid}), wrist-ROI search, cross-view height propagation across \texttt{Front}, \texttt{Side}, and \texttt{Back}, and safe \texttt{height\_fallback} operated reliably on the test sets. On 2 male subjects in fitted attire, \texttt{height} achieved MAEs of $3.97\text{~cm}$ and $4.90\text{~cm}$, \texttt{atm\_card} estimated height within $4.05\text{--}4.30\%$ error, \texttt{hybrid} yielded MAEs of $5.24\text{~cm}$ and $5.25\text{~cm}$, and all three stress cases triggered safe fallback. However, validation across diverse body types and lighting conditions has not yet been performed; 2D shoulder projection underestimates curved shoulder tape measurements on broad shoulders ($43.98\text{~cm}$ vs.~$50.0\text{~cm}$), card detection remains sensitive to tilt and finger occlusion, and loose shirts inflate waist $V_2$ by $+36.04\text{--}38.39\text{~cm}$.
+    \item \textbf{Objective 2: Size transparency.} \texttt{FitEngine} implements charts for both \texttt{male\_unisex} and \texttt{female} profiles with anti-tightness priority and four-component confidence decomposition. On Subject~1 with \texttt{tshirt\_measured\_real}, \texttt{true\_scale} demonstrates monotonic physical garment growth from size~\texttt{S} at $269.1 \times 311.3\text{~px}$ to size~\texttt{XL} at $337.6 \times 379.8\text{~px}$, contrasting clearly with the size-invariant \texttt{auto\_stretch} baseline fixed at $208.1 \times 299.6\text{~px}$. Even so, real-world validation remains incomplete: the female profile was verified only on synthetic logic tests without real female volunteers, try-on testing covered only 2 basic T-shirts, and 2D warping cannot reproduce 3D fabric wrinkles or foreground arm occlusion.
+    \item \textbf{Objective 3: Local CPU execution, privacy, and quantitative evaluation.} The pipeline runs fully offline on CPU, processes raw imagery in RAM without writing unmasked copies to disk, applies default Gaussian blurring to faces and card interiors on all saved figures, and excludes private inputs via \path{.gitignore}. Five experiments report concrete MAE, IoU, alignment error, \texttt{Seam Energy}, and per-stage latency measurements. Nonetheless, single-view front try-on at $3.37\text{~FPS}$ in pure Python on CPU remains well below real-time webcam fluidity, and smooth boundary blenders such as \texttt{Poisson} and \texttt{Laplacian Pyramid} induce color bleed or halos, preventing simultaneous minimal seam energy and strict dye fidelity.
+\end{enumerate}
+
+% ===========================================================================
+\subsection{\textbf{Key Findings and Critical Limitations}}
+\label{sec:findings}
+
+Six core technical findings and limitations emerge directly from the implementation and five controlled experiments:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Lack of a diverse real dataset and privacy collection barriers are the project's largest limitation:} Rigorous validation requires full-body three-view color images in form-fitting attire across diverse male and female volunteers paired with physical tape ground truth and varied garments. No public dataset matches this exact three-view RGB-plus-card protocol, and collecting fitted full-body imagery poses substantial privacy obstacles. Present results therefore demonstrate feasibility on 2 male subjects rather than population-wide accuracy.
+    \item \textbf{Subject-first wrist-ROI design substantially improves indoor card localization:} Searching around wrists on full-resolution imagery with three-channel CIE Lab Canny edges and a $[120, 220]\text{~cm}$ implied-height gate filters out background rectangular clutter and rejects the finger-occluded $296.5\text{~cm}$ anomaly, though steep card tilt and glare remain challenging.
+    \item \textbf{Lightweight deep silhouette segmentation outperforms classical GrabCut on CPU:} \texttt{YOLOv8n-seg} runs $85\text{--}88\times$ faster than \texttt{GrabCut} ($230\text{--}252\text{~ms}$ vs.~$19.6\text{--}22.1\text{~s}$) and prevents background leakage that dropped Front IoU to $0.699$ and misrecommended \texttt{XL} instead of \texttt{S}.
+    \item \textbf{2D silhouette measurement is highly sensitive to capture attire looseness:} Loose garments inflate waist $V_2$ by $+36.04\text{--}38.39\text{~cm}$ and force \texttt{XL} recommendations while confidence stays elevated, highlighting the current lack of automated loose-clothing detection.
+    \item \textbf{Boundary smoothness trades off against garment color fidelity:} \texttt{Poisson Clone} and \texttt{Laplacian Pyramid} cut \texttt{Seam Energy} by $79\%\text{--}84\%$ yet bleed skin tones or create edge halos. \texttt{Alpha Feathering} preserves fabric color best at $164.6\text{~ms}$ at the cost of higher residual \texttt{Seam Energy} ($215.07$).
+    \item \textbf{CPU latency concentrates in image I/O, neural inference, and full-frame blending:} Core geometric stages—measurement at $12.46\text{~ms}$, fit scoring at $0.23\text{~ms}$, and Delaunay warping at $40.81\text{~ms}$—are lightweight, whereas JPEG decoding, \texttt{YOLOv8n-pose}, and $1280\text{~px}$ compositing dominate runtime.
+\end{enumerate}
+
+% ===========================================================================
+\subsection{\textbf{Future Directions}}
+\label{sec:future-work}
+
+All unresolved limitations and unverified components identified above translate into three prioritized directions for future work:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Privacy-preserving expansion of the real validation dataset:} Establish an informed-consent collection protocol incorporating on-device facial anonymization at capture time. The goal is to expand real evaluation data across diverse male and female volunteers spanning wider heights, body shapes, indoor lighting conditions, and garment styles so that shoulder, chest, waist, and hip thresholds can be calibrated per gender alongside an automated warning when loose capture clothing is detected.
+    \item \textbf{CPU optimization toward real-time webcam throughput:} Export \texttt{YOLOv8n-pose} to ONNX Runtime or OpenVINO with INT8 quantization, reduce live preview resolution to $640\text{~px}$, and restrict blending to the garment's local bounding box to push single-view throughput from $3.37\text{~FPS}$ toward $\ge 15\text{~FPS}$ on CPU, paired with temporal smoothing such as the One Euro Filter to suppress inter-frame keypoint jitter.
+    \item \textbf{Improved visual realism and garment scope expansion:} Segment foreground arms separately to enable proper arm-over-garment layering when arms cross the torso; investigate color-preserving boundary blending methods; extend size charts and structural anchor meshes to lower-body apparel such as trousers and skirts; and package a local graphical interface with on-screen posture guides prior to capture.
+\end{enumerate}

@@ -1,29 +1,124 @@
 \section{Implementation and Testing}
 \label{sec:impl}
 
-\textit{Chương này trình bày chi tiết quá trình hiện thực hệ thống từ thiết kế ở Chương~\ref{sec:method} và kết quả kiểm thử từng mô-đun. Mục~\ref{sec:impl-stack} mô tả ngăn xếp công nghệ và cấu trúc mã nguồn. Mục~\ref{sec:impl-pose-calib} trình bày mô-đun ước lượng tư thế và hiệu chuẩn tỉ lệ kép. Mục~\ref{sec:impl-seg-fit} mô tả tách nền trang phục và bộ đánh giá độ vừa vặn. Mục~\ref{sec:impl-warp-blend} chi tiết hóa các biến thể biến đổi hình học và trộn ảnh. Cuối cùng, Mục~\ref{sec:impl-testing} trình bày quy trình kiểm thử và xác minh kỹ thuật.}
+\textit{Chương này trình bày chi tiết quá trình hiện thực hệ thống từ bản thiết kế ở Chương~\ref{sec:method} cùng kết quả kiểm thử xác minh. Mục~\ref{sec:impl-stack} mô tả ngăn xếp công nghệ, cấu trúc mã nguồn và cơ chế quản lý cấu hình. Mục~\ref{sec:impl-pose-calib} chi tiết hóa tiền xử lý, ước lượng tư thế, phân đoạn hình bóng và hiệu chuẩn theo vùng cổ tay. Mục~\ref{sec:impl-seg-fit} trình bày mô-đun đo đa góc nhìn, tách nền áo và bộ đánh giá độ vừa vặn. Mục~\ref{sec:impl-warp-blend} trình bày cài đặt ba thuật toán biến dạng và bốn phương pháp hòa trộn kèm chuyển đổi màu. Cuối cùng, Mục~\ref{sec:impl-testing} mô tả bộ công cụ đánh giá, ẩn danh và kết quả chạy 35 kiểm thử tự động.}
 
 % ===========================================================================
 \subsection{\textbf{Tech Stack and Repository Structure}}
 \label{sec:impl-stack}
-% TODO: Python, OpenCV, NumPy, SciPy, Ultralytics YOLOv8n-pose (CPU) + Bảng cấu trúc thư mục mã nguồn.
+
+\subsubsection{Technology Stack}
+
+Hệ thống được hiện thực hoàn toàn bằng Python~3.13.2 trên nền tảng Windows~11 chỉ dùng CPU, kết hợp thư viện xử lý ảnh cổ điển với hai mô hình suy luận nhẹ nạp sẵn trọng số:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Xử lý ảnh và hình học cổ điển:} \texttt{OpenCV 4.12.0}~\cite{bradski2000opencv}, \texttt{NumPy 2.2.6}, \texttt{SciPy 1.17.1} cung cấp hàm \texttt{scipy.spatial.Delaunay} và \texttt{Pillow 11.3.0} xử lý siêu dữ liệu hướng EXIF.
+    \item \textbf{Suy luận tư thế và hình bóng trên CPU:} \texttt{PyTorch 2.15.0+cpu} và \texttt{Ultralytics 8.4.253} với hai tệp trọng số \texttt{yolov8n-pose.pt} và \texttt{yolov8n-seg.pt}.
+    \item \textbf{Cấu hình, trực quan hóa và kiểm thử:} \texttt{PyYAML 6.0.2}, \texttt{Matplotlib 3.10.6} và \texttt{pytest 8.4.2}.
+\end{itemize}
+
+\subsubsection{Repository Structure and Configuration Management}
+
+Mã nguồn được tổ chức tách biệt rõ giữa thư viện lõi trong \path{src/}, tệp tham số trong \path{configs/}, kịch bản thực thi trong \path{scripts/} và bộ kiểm thử trong \path{tests/}. Toàn bộ ngưỡng xử lý không viết cứng rải rác trong mã mà tập trung vào hai tệp cấu hình:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \path{configs/default.yaml}: Khai báo kích thước làm việc tối đa \texttt{max\_dim=1280}, ngưỡng độ tin cậy \texttt{0.35}, kích thước nhân hình thái học \texttt{5} và \texttt{7}, dải tỷ lệ khung hình thẻ \texttt{[1.38, 1.80]}, ngưỡng cảnh báo độ lệch hiệu chuẩn \texttt{8.0\%}, vị trí dòng quét ngực \texttt{0.32}, eo \texttt{0.68}, hông \texttt{1.00}, bảng ngưỡng vừa vặn cho hai hồ sơ \texttt{male\_unisex} và \texttt{female}, cùng cờ bật mặc định ẩn danh khuôn mặt và thẻ với nhân Gaussian \texttt{51}.
+    \item \path{configs/size_charts.json}: Lưu thông số thật của ba bảng cỡ, bao gồm bảng \texttt{tshirt\_measured\_real} cho các cỡ \texttt{S}, \texttt{M}, \texttt{XL} đo trực tiếp bằng thước dây trên áo thực tế, cùng hai bảng cỡ chuẩn \texttt{tshirt\_male\_unisex} và \texttt{tshirt\_female} đầy đủ năm cỡ từ \texttt{XS} đến \texttt{XL}.
+\end{itemize}
+
+Các tệp trọng số \texttt{*.pt}, thư mục dữ liệu ảnh cá nhân \path{data/user_private/} và thư mục kết quả tạm \path{outputs/} đều được đưa vào \path{.gitignore} nhằm tránh lộ dữ liệu riêng tư lên kho lưu trữ công khai.
 
 % ===========================================================================
-\subsection{\textbf{Pose Estimation and Dual Calibration}}
+\subsection{\textbf{Preprocessing, Pose Estimation, and Dual Calibration}}
 \label{sec:impl-pose-calib}
-% TODO: Chi tiết pose_module (trích xuất keypoints, xử lý độ tin cậy, ước lượng chiều cao/vai/hông) và calibration_module (height-based + ATM card detection pipeline & fallback).
+
+\subsubsection{In-Memory Preprocessing}
+
+Mô-đun \path{src/preprocessing.py} đọc tệp ảnh trực tiếp vào mảng \texttt{NumPy} bằng Pillow kèm lệnh \texttt{ImageOps.exif\_transpose} để xử lý đúng hướng xoay dọc của ảnh chụp từ điện thoại. Ảnh có cạnh lớn hơn $1\,280\text{~px}$ được làm mượt chống răng cưa bằng bộ lọc thông thấp Gaussian với $\sigma = \max(0.5,\, 0.5 / s_{\text{resize}})$ trước khi thu nhỏ bằng phép nội suy \texttt{INTER\_AREA}, trong khi ảnh gốc độ phân giải đầy đủ vẫn được giữ lại tạm thời trong RAM ở trường \texttt{full\_res\_bgr} cùng hệ số \texttt{scale\_applied} cho bước dò thẻ. Nếu ảnh áo đầu vào là tệp PNG có kênh trong suốt, kênh alpha được tách riêng ngay lúc nạp để tái sử dụng ở bước tách nền áo.
+
+\subsubsection{Pose Estimation and Silhouette Backends}
+
+Mô-đun \path{src/pose_module.py} chạy \texttt{YOLOv8n-pose} trên thiết bị \texttt{cpu} cho từng góc nhìn. Khi khung hình xuất hiện nhiều hơn một người, hệ thống chọn chủ thể có tích giữa diện tích khung bao với trọng số ưu tiên gần tâm ngang khung hình $1 - 0.6\,|c_x - W/2| / W$ lớn nhất, trích xuất tọa độ 17 khớp COCO, tính góc nghiêng đường vai, ước lượng đỉnh đầu và gót chân khi một số khớp biên bị che nhẹ, đồng thời đánh dấu cờ toàn thân \texttt{is\_full\_body}.
+
+Mô-đun \path{src/silhouette_module.py} hiện thực hai backend tách mặt nạ người cùng qua chung chuỗi hậu xử lý hình thái học \texttt{refine\_silhouette\_mask}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Backend mặc định \texttt{yolo\_seg}:} Chạy \texttt{YOLOv8n-seg} trên CPU, chọn mặt nạ người có giao điểm lớn nhất với khung bao từ mô-đun tư thế để bảo đảm đồng nhất chủ thể giữa hai mô hình.
+    \item \textbf{Backend đối chứng \texttt{grabcut}:} Khởi tạo mặt nạ tiền cảnh chắc chắn dọc theo khung xương 17 khớp và vùng hậu cảnh chắc chắn ngoài khung bao mở rộng, sau đó chạy 5 vòng lặp \texttt{cv2.grabCut} để đối chiếu trực tiếp tốc độ và độ ổn định với học sâu nhẹ.
+    \item \textbf{Hậu xử lý hình thái học:} Áp lần lượt phép mở nhân elip $5 \times 5$ để xóa đốm nhiễu, phép đóng nhân elip $7 \times 7$ để liền biên, phép lấp lỗ \texttt{floodFill} từ viền ngoài và giữ duy nhất thành phần liên thông lớn nhất.
+\end{itemize}
+
+\subsubsection{Subject-First Wrist-ROI Calibration and Fallback}
+
+Mô-đun \path{src/calibration_module.py} triển khai chiến lược tìm thẻ hướng chủ thể trước nhằm loại bỏ dương tính giả từ nội thất phòng. Từ tọa độ hai cổ tay và khuỷu tay trên ảnh \texttt{Front}, hàm \texttt{\_build\_wrist\_rois} dịch tâm vùng tìm kiếm thêm $22\%$ theo hướng cẳng tay để bao trọn bàn tay cầm thẻ, sau đó ánh xạ hộp tìm kiếm này về ảnh gốc độ phân giải đầy đủ $1\,920 \times 2\,560\text{~px}$ theo chiều rộng nhân chiều cao hoặc tương đương nhằm giữ rõ đường biên sắc nét của tấm thẻ; nếu không tìm thấy ở vùng cổ tay, hệ thống quét dự phòng thêm một vùng chữ nhật tại tâm ngực.
+
+Trong từng mảnh ảnh ROI, hàm \texttt{\_detect\_card\_in\_patch} tăng tương phản nhẹ bằng CLAHE, chuyển sang không gian màu CIE Lab, làm mượt Gaussian $5 \times 5$ trên từng kênh rồi hợp nhất biên Canny từ cả ba kênh qua hai mức ngưỡng kênh $L$ là $(60, 160)$ và $(30, 100)$ trong khi hai kênh sắc độ $a, b$ dùng nửa ngưỡng tương ứng nhằm nhạy hơn với viền đổi màu, kết hợp thêm nhánh phân ngưỡng thích nghi và một lượt dự phòng có phép đóng hình thái học. Khác với \texttt{RETR\_EXTERNAL} dễ gộp nhầm ngón tay chạm viền vào đường bao thẻ, hệ thống dùng \texttt{RETR\_TREE} để quét các đường viền lồng nhau và loại ứng viên có tỷ lệ điểm màu da trong không gian YCrCb vượt $78\%$ hoặc có cạnh dài nằm ngoài dải vật lý $[12\%, 45\%]$ so với bề rộng vai. Ứng viên đạt điểm cao nhất về độ khít tỷ lệ khung hình $1.5858$, độ đặc $\ge 0.85$ và tỷ lệ lấp đầy $\ge 0.78$ được tính tỉ lệ $s_{\text{card}}$ theo công thức~(\ref{eq:card-scale}), kiểm tra cổng chiều cao $[120, 220]\text{~cm}$, hợp nhất theo công thức~(\ref{eq:hybrid-scale}) hoặc hạ cấp sang \texttt{height\_fallback} và truyền sang góc \texttt{Side}, \texttt{Back} theo công thức~(\ref{eq:cross-view-prop}).
 
 % ===========================================================================
-\subsection{\textbf{Garment Segmentation and Fit Engine}}
+\subsection{\textbf{Multi-View Measurement, Garment Segmentation, and Fit Engine}}
 \label{sec:impl-seg-fit}
-% TODO: Chi tiết segmentation_module (Thresholding/GrabCut + Morphology + đo kích thước áo pixel) và fit_engine (đọc size_chart JSON, tính Fit Verdict và overlay trực quan).
+
+\subsubsection{Pose-Guided Arm Subtraction and Scanline Measurement}
+
+Mô-đun \path{src/measurement_module.py} tách riêng hai thao tác: đo bề rộng vai ngoại biên từ đường bao trên của hình bóng có ngưỡng bảo vệ tư thế dang tay $\le 1.65$ lần ước lượng vai bi-deltoid từ khung xương với hệ số \texttt{bi\_deltoid\_factor=1.15}, và đo bề rộng thân tại ba mức ngực, eo, hông trên mặt nạ đã trừ cánh tay. Hàm \texttt{\_build\_torso\_only\_mask} vẽ nét xóa dọc hai đoạn cánh tay trên và cẳng tay với độ dày tỷ lệ $24\%$ và $22\%$ bề rộng vai, bắt đầu từ mức $18\%$ dưới khớp vai và không xâm phạm đa giác lõi thân giữa bốn khớp vai và hông. Tại mỗi mức tung độ, hàm \texttt{measure\_scanline\_span} lấy trung vị bề rộng trong dải $5$ dòng điểm ảnh liên tiếp quanh tâm quét, đồng thời giới hạn biên ngang theo tâm trục cánh tay để loại hoàn toàn trường hợp cẳng tay chạm sườn. Ba vòng đo $V_1, V_2, V_3$ được tính qua hàm \texttt{ramanujan\_ellipse\_circumference}.
+
+\subsubsection{Flat-Lay Garment Segmentation and Structural Anchor Extraction}
+
+Mô-đun \path{src/segmentation_module.py} hỗ trợ ba chế độ \texttt{auto}, \texttt{threshold} và \texttt{grabcut}. Ở chế độ mặc định \texttt{auto}, nếu ảnh đầu vào là tệp PNG có kênh alpha mang vùng trong suốt thì hệ thống dùng trực tiếp kênh này; ngược lại hệ thống chạy phân ngưỡng khoảng cách màu Euclidean trong không gian Lab so với màu nền ước lượng từ bốn viền biên ảnh, kết hợp tự động với ngưỡng Otsu và ngưỡng nền tối thiểu \texttt{bg\_diff\_threshold=22}. Chế độ \texttt{grabcut} chạy 5 vòng lặp được kích hoạt khi người dùng chỉ định tường minh qua cấu hình hoặc tham số dòng lệnh. Toàn bộ mặt nạ sau tách nền đều qua chuỗi lọc hình thái học Opening $5 \times 5$, Closing $9 \times 9$, lấp lỗ và giữ thành phần liên thông lớn nhất.
+
+Từ mặt nạ áo sạch, hệ thống quét ngang tại các tỷ lệ chiều cao trong \texttt{anchor\_ratios} gồm vai \texttt{0.14}, ngực \texttt{0.36} và gấu áo \texttt{0.97} cùng đường biên cổ áo để trích xuất 11 điểm mốc cấu trúc gồm đỉnh cổ, tâm đỉnh, hai vai trong, hai biên vai ngoài, hai biên ngực, hai góc gấu áo và tâm gấu áo.
+
+\subsubsection{Fit Engine Implementation}
+
+Mô-đun \path{src/fit_engine.py} tải thông số cỡ từ \path{configs/size_charts.json} qua hàm \texttt{load\_size\_charts}, duyệt toàn bộ các cỡ hiện có trong bảng theo thứ tự tăng dần và tính đối tượng \texttt{SizeScore} cho từng cỡ theo công thức~(\ref{eq:fit-penalty}). Toàn bộ kết quả đánh giá từng vùng vai, ngực, eo, dài áo cùng phân rã bốn thành phần độ tin cậy theo công thức~(\ref{eq:fit-conf}) được đóng gói trong \texttt{FitAssessment} để hiển thị trực tiếp lên bảng tổng quan trực quan và xuất vào tệp \texttt{metrics.json}.
 
 % ===========================================================================
 \subsection{\textbf{Warping and Blending Modules}}
 \label{sec:impl-warp-blend}
-% TODO: Chi tiết warping_module (auto_stretch vs true_scale; affine, homography, delaunay) và blending_module (direct, feathering, pyramid, poisson, color_transfer).
+
+\subsubsection{Three Geometric Warping Variants}
+
+Mô-đun \path{src/warping_module.py} hiện thực thống nhất cả hai chế độ tỷ lệ \texttt{true\_scale} và \texttt{auto\_stretch} trên ba thuật toán biến dạng ngược, trong đó tệp \path{configs/default.yaml} giữ mặc định \texttt{affine} cho khả năng tương thích ngược Giai đoạn~1 còn kịch bản đánh giá Giai đoạn~2 chọn tường minh \texttt{delaunay}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Affine (\texttt{affine}):} Dùng 3 cặp điểm gồm ngực trái, ngực phải và tâm gấu áo, ước lượng ma trận $2 \times 3$ qua \texttt{cv2.getAffineTransform} và biến dạng ảnh cùng mặt nạ bằng \texttt{cv2.warpAffine} nội suy song tuyến.
+    \item \textbf{Homography (\texttt{homography}):} Dùng tứ giác thân 4 điểm gồm ngực trái, ngực phải, gấu phải và gấu trái, giải ma trận $3 \times 3$ qua \texttt{cv2.getPerspectiveTransform} và áp \texttt{cv2.warpPerspective}, cho phép kiểm soát riêng bề rộng ngực và gấu áo.
+    \item \textbf{Delaunay Piecewise Affine (\texttt{delaunay}):} Xây dựng lưới 14 điểm điều khiển không thẳng hàng từ 8 điểm mốc của \texttt{segmentation\_module.py} gồm cổ áo, hai biên vai ngoài, hai biên ngực, hai góc gấu và tâm gấu, bổ sung 2 điểm eo nội suy tuyến tính ở mức $55\%$ từ ngực xuống gấu cùng 4 góc hộp bao mở rộng bao trọn phần tay áo. Thư viện \texttt{scipy.spatial.Delaunay} chia lưới thành các tam giác không chồng lấn; từng tam giác có diện tích dương được biến dạng Affine riêng biệt vào hình đích và kết hợp bằng mặt nạ từng tam giác để không tạo khe hở điểm ảnh.
+\end{itemize}
+Mỗi lần chạy đều tính chỉ số kiểm tra nội suy \texttt{alignment\_error\_px} bằng khoảng cách Euclidean trung bình giữa điểm điều khiển nguồn sau biến đổi và điểm đích mục tiêu.
+
+\subsubsection{Four Image Blending Methods and Color Transfer}
+
+Mô-đun \path{src/blending_module.py} hiện thực bốn phương pháp ghép ảnh kèm tùy chọn cân bằng ánh sáng \texttt{reinhard\_color\_transfer}:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Direct (\texttt{direct}):} Dán cứng các điểm ảnh áo theo mặt nạ nhị phân làm mốc đối chứng.
+    \item \textbf{Feathering (\texttt{feathering}):} Co nhẹ mặt nạ 1~px bằng nhân elip $3 \times 3$ nhằm loại bỏ viền tối sinh ra khi nội suy biến dạng, sau đó làm mờ Gaussian kích thước \texttt{feather\_radius\_px=9} để tạo mặt nạ alpha mượt.
+    \item \textbf{Laplacian Pyramid (\texttt{pyramid}):} Xây tháp Gaussian và Laplacian 4 tầng theo Burt và Adelson~\cite{burt1983spline}. Để tránh vùng đệm màu đen bên ngoài áo thấm vào đường viền ở các tầng thô, hệ thống dùng \texttt{cv2.distanceTransformWithLabels} ngoại suy điểm ảnh áo gần nhất ra ngoài mặt nạ trước khi dựng tháp, và dùng tham số \texttt{dstsize=(w, h)} khi phóng đại \texttt{pyrUp} nhằm hỗ trợ an toàn cả ảnh có kích thước lẻ.
+    \item \textbf{Poisson (\texttt{poisson}):} Co mặt nạ 1~px, chừa lề an toàn 2~px quanh biên ảnh rồi gọi \texttt{cv2.seamlessClone} ở chế độ \texttt{NORMAL\_CLONE}; có nhánh dự phòng sang \texttt{feathering} nếu mặt nạ chạm sát biên ảnh gây lỗi ngoại lệ.
+    \item \textbf{Reinhard Color Transfer:} Chuyển vùng áo và vùng nền lân cận dưới mặt nạ giãn nở sang không gian CIE Lab thực; với \texttt{strength=0.35}, pha trộn tuyến tính $(1 - w_k) c_k + w_k \hat{c}_k$ với trọng số $w_L = 0.55$ trên kênh độ sáng $L$ và $w_a = w_b = 0.15$ trên hai kênh sắc độ, đồng thời giới hạn tỷ lệ độ lệch chuẩn trong $[0.6, 1.5]$ để hạn chế làm bệt màu nhuộm gốc của áo.
+\end{itemize}
+Sau mỗi phép hòa trộn, hàm \texttt{compute\_seam\_energy} ngay trong \path{src/blending_module.py} tính trung bình tổng trị tuyệt đối đạo hàm Sobel $|\partial_x I| + |\partial_y I|$ trên vành biên rộng 4~px tạo bởi hiệu hình thái học giữa phép giãn và phép co mặt nạ áo bằng nhân elip $5 \times 5$.
 
 % ===========================================================================
-\subsection{\textbf{Evaluation Harness and Verification}}
+\subsection{\textbf{Evaluation Harness, Privacy Anonymization, and Automated Testing}}
 \label{sec:impl-testing}
-% TODO: Chi tiết eval_module (đo latency từng bước, Seam Energy, lưu kết quả thí nghiệm) và kết quả unit/integration test.
+
+Mô-đun \path{src/eval_module.py} chịu trách nhiệm tính sai số tuyệt đối và tương đối so với số đo thước dây, ghi nhận các chỉ số từ toàn bộ pipeline gồm \texttt{seam\_energy} vào tệp \texttt{metrics.json}, và thực hiện ẩn danh tự động qua hàm \texttt{anonymize\_image}. Cụ thể, vùng khuôn mặt được dựng elip bao quanh năm khớp mắt, mũi, tai còn vùng nội dung thẻ ngân hàng được co $90\%$ từ bốn góc tứ giác để giữ lại đường viền khung kiểm chứng trong khi làm mờ hoàn toàn chữ số thẻ bằng bộ lọc Gaussian $51 \times 51$.
+
+Hai điểm vào dòng lệnh gồm \path{scripts/run_tryon.py} phục vụ chạy thử từng trường hợp và \path{scripts/run_experiments.py} phục vụ chạy tự động toàn bộ năm kịch bản thực nghiệm trên tập dữ liệu thật, xuất bảng JSON/CSV cùng 9 hình vẽ độ phân giải $220\text{~DPI}$ đã ẩn danh vào \path{report/graphics/}.
+
+Để xác minh tính đúng đắn hình học độc lập với dữ liệu ảnh cá nhân, bộ kiểm thử tự động sử dụng \path{tests/synthetic_factory.py} sinh nhân vật chuẩn ba góc nhìn có số đo biết trước chính xác theo tỉ lệ $0.25\text{~cm/px}$, đi kèm thẻ chuẩn và ảnh áo phẳng tổng hợp. Bảng~\ref{tab:pytest-summary} tóm tắt kết quả chạy \texttt{python -m pytest -v} trong thư mục dự án: toàn bộ \textbf{35 trường hợp kiểm thử} thuộc 14 hàm kiểm thử đều đạt với 0 lỗi.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Tổng hợp bộ 35 kiểm thử tự động xác minh Giai đoạn 1 và Giai đoạn 2 trên dữ liệu tổng hợp.}
+\label{tab:pytest-summary}
+\begin{tabularx}{\textwidth}{@{} >{\ttfamily\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.3cm} @{}}
+\toprule
+\normalfont\textbf{Tệp kiểm thử} & \textbf{Số ca} & \textbf{Nội dung xác minh chính} & \textbf{Kết quả} \\
+\midrule
+tests/test\_pipeline\_phase1.py & 7 & Đọc ảnh đa định dạng có kênh alpha, lọc hình thái học, dò thẻ ID-1 và hiệu chuẩn 3 chế độ với sai số dưới $5\%$, cơ chế hạ cấp \texttt{height\_fallback}, backend \texttt{GrabCut} ngoại tuyến, luồng End-to-End kiểm tra MAE $< 2.5\text{~cm}$ và đơn điệu kích thước \texttt{XS} so với \texttt{XL}, hồ sơ nữ ưu tiên tránh chật eo & 7/7 Pass \\
+tests/test\_pipeline\_phase2.py & 28 & Tham số hóa đầy đủ \texttt{affine}, \texttt{homography}, \texttt{delaunay} xác minh tăng đơn điệu ở \texttt{true\_scale}, bất biến kích thước ở \texttt{auto\_stretch} và không tạo lỗ hổng; kiểm tra 4 phương pháp hòa trộn kèm Reinhard Lab, giảm \texttt{Seam Energy} từ \texttt{direct} sang \texttt{pyramid}/\texttt{poisson}, xử lý ảnh kích thước lẻ và mặt nạ chạm biên; tích hợp toàn luồng Giai đoạn 2 & 28/28 Pass \\
+\midrule
+\normalfont\textbf{Tổng cộng} & \textbf{35} & \textbf{Toàn bộ kiểm thử đơn vị và tích hợp End-to-End không dùng ảnh thật} & \textbf{35/35 Pass} \\
+\bottomrule
+\end{tabularx}
+\end{table}

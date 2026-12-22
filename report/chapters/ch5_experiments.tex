@@ -1,33 +1,321 @@
 \section{Experiments and Results}
 \label{sec:experiments}
 
-\textit{Chương này trình bày thiết lập thực nghiệm và kết quả đánh giá định lượng lẫn định tính của hệ thống trên CPU cục bộ. Mục~\ref{sec:exp-setup} mô tả môi trường phần cứng, bộ ảnh kiểm thử và cấu hình thí nghiệm. Mục~\ref{sec:exp-calib} đối chiếu sai số giữa hai chế độ hiệu chuẩn tỉ lệ. Mục~\ref{sec:exp-fit-warp} so sánh trực quan và định lượng giữa chế độ kéo giãn và chế độ giữ tỉ lệ thật qua các cỡ áo S, M, L, XL cùng ba thuật toán biến đổi hình học. Mục~\ref{sec:exp-blend-perf} đánh giá các phương pháp trộn ảnh theo Seam Energy và phân tích độ trễ từng mô-đun để ước lượng FPS. Cuối cùng, Mục~\ref{sec:exp-limitations} phân tích các ca lỗi và hạn chế hiện tại.}
+\textit{Chương này trình bày thiết lập thực nghiệm trên bộ dữ liệu ảnh chụp thực tế hiện có và kết quả đánh giá định lượng lẫn định tính của hệ thống trên CPU cục bộ. Mục~\ref{sec:exp-setup} mô tả môi trường thực thi, tập ảnh ba góc nhìn tự thu thập có số đo thước dây và hai áo thật. Mục~\ref{sec:exp-calib} đánh giá độ chính xác hiệu chuẩn ba chế độ cùng ba ca kiểm tra khắc nghiệt. Mục~\ref{sec:exp-sil-cloth} so sánh hai backend tách hình bóng và đo độ nhạy của số đo theo độ rộng trang phục. Mục~\ref{sec:exp-fit-warp} đối chứng tính minh bạch kích cỡ giữa chế độ kéo giãn và chế độ giữ tỉ lệ thật cùng ba thuật toán biến dạng. Mục~\ref{sec:exp-blend-perf} phân tích sáu cấu hình hòa trộn theo Seam Energy và đo độ trễ từng công đoạn trên CPU. Cuối cùng, Mục~\ref{sec:exp-limitations} phân tích thẳng thắn các ca lỗi và giới hạn thực tế.}
 
 % ===========================================================================
 \subsection{\textbf{Experimental Setup}}
 \label{sec:exp-setup}
-% TODO: Cấu hình máy chạy CPU, phiên bản Python/OpenCV/Ultralytics, mô tả bộ ảnh người + ảnh áo flat-lay + bảng thông số size thật.
+
+\subsubsection{Execution Environment}
+
+Toàn bộ thực nghiệm được chạy hoàn toàn ngoại tuyến trên cùng một máy tính cá nhân sử dụng hệ điều hành Windows~11, bộ xử lý Intel x86-64 với 20 luồng logic, không dùng tăng tốc GPU. Ngăn xếp phần mềm gồm Python~3.13.2, OpenCV~4.12.0, NumPy~2.2.6, SciPy~1.17.1, PyTorch~2.15.0+cpu và Ultralytics~8.4.253. Toàn bộ kết quả số và hình minh họa trong chương này được sinh tái lập bằng một lệnh duy nhất \texttt{python scripts/run\_experiments.py} lưu tại \path{outputs/phase2_experiments/summary_all.json} với tổng thời gian chạy trọn bộ là $100.49\text{~giây}$.
+
+\subsubsection{Real Dataset and Ground Truth}
+
+Dữ liệu thực nghiệm được tự thu thập trong môi trường phòng ở có hậu cảnh nội thất tự nhiên, không dùng phông xanh hay ánh sáng phòng chụp. Bộ ảnh gồm 9 trường hợp chụp đủ ba góc \texttt{Front}, \texttt{Side}, \texttt{Back} trên 2 chủ thể nam có số đo thực tế lấy bằng thước dây chuẩn, cùng 2 ảnh áo trải phẳng thật chụp cỡ \texttt{M} và cỡ \texttt{XL} kèm bảng thông số đo thực tế \texttt{tshirt\_measured\_real} cho ba cỡ \texttt{S}, \texttt{M}, \texttt{XL}. Bảng~\ref{tab:dataset-gt} liệt kê toàn bộ số đo chuẩn đối chứng. Hình~\ref{fig:exp-diagnostics} và Hình~\ref{fig:exp-garment-seg} minh họa trực quan kết quả chẩn đoán ba góc nhìn đã ẩn danh và bước tách nền mẫu áo thật cỡ \texttt{M}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Số đo chuẩn bằng thước dây của 2 chủ thể và 3 cỡ áo trong bảng thông số \texttt{tshirt\_measured\_real} (đơn vị: cm).}
+\label{tab:dataset-gt}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.0cm} >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X @{}}
+\toprule
+\textbf{Đối tượng} & \textbf{Cao} & \textbf{Vai trước} & \textbf{Vai sau} & \textbf{Ngực $V_1$} & \textbf{Eo $V_2$} & \textbf{Hông $V_3$} & \textbf{Dài thân / áo} \\
+\midrule
+Chủ thể 1 (\texttt{Toi}) & 170.0 & 50.0 & 53.0 & 91.0 & 75.0 & 90.0 & 45.0 \\
+Chủ thể 2 (\texttt{Em trai}) & 178.0 & 42.0 & 44.0 & 85.0 & 76.0 & 91.0 & 47.0 \\
+\midrule
+Áo thật cỡ \texttt{S} & -- & 43.0 & -- & 102.0 & 102.0 & -- & 59.0 \\
+Áo thật cỡ \texttt{M} & -- & 47.0 & -- & 108.0 & 108.0 & -- & 66.0 \\
+Áo thật cỡ \texttt{XL} & -- & 55.0 & -- & 128.0 & 128.0 & -- & 72.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Chín bộ ảnh ba góc được tổ chức thành hai phần gồm 6 bộ ảnh đánh giá độ chính xác và độ nhạy trang phục tương ứng với mức \texttt{base} mặc đồ gọn chuẩn, \texttt{fitted} mặc áo vừa người và \texttt{baggy} mặc áo rộng thụng cho từng chủ thể, cùng 3 bộ ảnh kiểm tra khắc nghiệt trên Chủ thể~2 gồm \texttt{emtrai\_card\_occluded} che thẻ bằng ngón tay, \texttt{emtrai\_card\_nonstd\_pose} đứng lệch tư thế và \texttt{emtrai\_no\_card} không cầm thẻ.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_multiview_diagnostics_toi.png}
+    \caption{Kết quả chẩn đoán ba góc nhìn \texttt{Front}, \texttt{Side}, \texttt{Back} trên Chủ thể~1 ở điều kiện chuẩn \texttt{toi\_base}: khung xương 17 khớp, đường bao hình bóng, khung thẻ ID-1 và các đường quét đo $V_1, V_2, V_3$. Khuôn mặt và nội dung bên trong thẻ đã được làm mờ tự động.}
+    \label{fig:exp-diagnostics}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{exp_garment_segmentation.png}
+    \caption{Kết quả tách nền áo trải phẳng trên mẫu áo thật cỡ \texttt{M} gồm ảnh gốc, mặt nạ thô sau phân ngưỡng và mặt nạ sạch sau lọc hình thái học kèm 5 điểm mốc chính gồm cổ áo, hai biên ngực và hai góc gấu áo.}
+    \label{fig:exp-garment-seg}
+\end{figure}
 
 % ===========================================================================
-\subsection{\textbf{Calibration Accuracy: Height vs. Reference Card}}
+\subsection{\textbf{Calibration Accuracy and Fallback Stress Tests}}
 \label{sec:exp-calib}
-% TODO: Bảng và phân tích sai số quy đổi pixel-to-cm giữa Height-based và ATM Card so với số đo thật đo bằng thước dây.
+
+Thực nghiệm~1 đánh giá sai số đo 7 chỉ số cơ thể của ba chế độ hiệu chuẩn \texttt{atm\_card}, \texttt{height} và \texttt{hybrid} trên hai chủ thể ở điều kiện chuẩn, đồng thời kiểm chứng khả năng bảo vệ trên ba bộ ảnh khắc nghiệt. Kết quả được tổng hợp ở Bảng~\ref{tab:exp1-calib} và trực quan hóa ở Hình~\ref{fig:exp-calib-mae}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~1: Sai số hiệu chuẩn và đo cơ thể trên 2 chủ thể chuẩn cùng 3 ca kiểm tra khắc nghiệt, trong đó \texttt{height\_fb} viết tắt cho \texttt{height\_fallback} và ký hiệu $\downarrow$ chỉ càng nhỏ càng tốt.}
+\label{tab:exp1-calib}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.1cm} >{\ttfamily\raggedright\arraybackslash}p{1.25cm} >{\ttfamily\raggedright\arraybackslash}p{1.55cm} >{\centering\arraybackslash}p{0.85cm} >{\centering\arraybackslash}p{0.9cm} >{\centering\arraybackslash}p{0.9cm} >{\centering\arraybackslash}p{0.9cm} >{\centering\arraybackslash}p{0.95cm} >{\centering\arraybackslash}p{1.0cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Trường hợp} & \normalfont\textbf{Yêu cầu} & \normalfont\textbf{Thực dùng} & \textbf{Cao (cm)} & \textbf{$V_1$ (cm)} & \textbf{$V_2$ (cm)} & \textbf{$V_3$ (cm)} & \textbf{MAE $\downarrow$ (cm)} & \textbf{Lỗi \% $\downarrow$} & \textbf{Gợi ý / Conf} \\
+\midrule
+\texttt{toi\_base} & atm\_card & atm\_card & 177.31 & 94.61 & 81.95 & 96.06 & 6.21 & 8.89\% & M / 87.3\% \\
+\texttt{toi\_base} & height & height & 170.00 & 90.71 & 78.57 & 92.10 & 3.97 & 7.07\% & S / 86.2\% \\
+\texttt{toi\_base} & hybrid & hybrid & 174.39 & 93.05 & 80.60 & 94.48 & 5.24 & 8.03\% & M / 93.0\% \\
+\midrule
+\texttt{emtrai\_base} & atm\_card & atm\_card & 170.80 & 76.73 & 83.61 & 97.00 & 5.51 & 7.48\% & S / 90.3\% \\
+\texttt{emtrai\_base} & height & height & 178.00 & 79.97 & 87.13 & 101.09 & 4.90 & 7.12\% & S / 87.3\% \\
+\texttt{emtrai\_base} & hybrid & hybrid & 173.68 & 78.03 & 85.02 & 98.64 & 5.25 & 7.29\% & S / 91.1\% \\
+\midrule
+\texttt{card\_occluded} & hybrid & height\_fb & 178.00 & 88.49 & 105.20 & 112.52 & 8.69 & 11.54\% & M / 83.0\% \\
+\texttt{nonstd\_pose} & hybrid & height\_fb & 178.00 & 101.64 & 105.88 & 111.83 & 10.69 & 14.02\% & M / 80.8\% \\
+\texttt{no\_card} & hybrid & height\_fb & 178.00 & 89.36 & 108.51 & 117.94 & 9.91 & 12.83\% & XL / 84.7\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_calibration_mae.png}
+    \caption{So sánh sai số tuyệt đối trung bình MAE bên trái và sai số tương đối trung bình theo phần trăm bên phải giữa ba chế độ hiệu chuẩn \texttt{atm\_card}, \texttt{height} và \texttt{hybrid} trên hai chủ thể chuẩn.}
+    \label{fig:exp-calib-mae}
+\end{figure}
+
+Từ Bảng~\ref{tab:exp1-calib} rút ra ba nhận xét quan trọng. Thứ nhất, ở hai trường hợp chuẩn, chế độ \texttt{height} đạt MAE thấp nhất lần lượt là $3.97\text{~cm}$ và $4.90\text{~cm}$ do triệt tiêu sai số chiều cao gốc xuống $0.0\text{~cm}$. Trong khi đó, chế độ \texttt{atm\_card} hoàn toàn không cần nhập chiều cao vẫn ước lượng được chiều cao thực tế với sai số chỉ $4.30\%$ trên Chủ thể~1, đạt $177.31\text{~cm}$ so với $170.0\text{~cm}$, và $4.05\%$ trên Chủ thể~2, đạt $170.80\text{~cm}$ so với $178.0\text{~cm}$. Chế độ \texttt{hybrid} cân bằng hai nguồn với độ lệch đối chiếu chỉ $4.30\%$ và $4.05\%$, giữ MAE quanh $5.24\text{~cm}$ và $5.25\text{~cm}$ đồng thời nâng độ tin cậy chọn cỡ lên $93.0\%$ và $91.1\%$. Cần phân tích thẳng thắn sự chuyển cỡ trên Chủ thể~1: ở chế độ \texttt{height}, bề rộng vai ước lượng là $42.87\text{~cm}$ cho tỷ lệ vai cỡ \texttt{S} bằng $43.0 / 42.87 = 1.003 \ge 0.98$ nên bộ đánh giá xếp cỡ \texttt{S} vào \texttt{Slim Fit} và chọn cỡ \texttt{S}; sang chế độ \texttt{hybrid}, độ lệch tỉ lệ dương $+2.58\%$ đẩy vai ước lượng lên $43.98\text{~cm}$, làm tỷ lệ vai cỡ \texttt{S} hạ xuống $0.978 < 0.98$ bị phạt \texttt{Too Tight} và chuyển gợi ý sang cỡ \texttt{M}, trùng với cỡ áo thật Chủ thể~1 đang mặc trong \texttt{toi\_fitted}. Điều này cũng cho thấy bộ chọn cỡ nhạy quanh ngưỡng $0.98$ khi dùng hình chiếu vai 2D thay cho thước dây uốn cong qua cơ vai.
+
+Thứ hai, xét chi tiết từng chỉ số ở chế độ \texttt{hybrid}, chiều dài thân đạt độ chính xác cao với sai số tuyệt đối chỉ $0.79\text{~cm}$ trên Chủ thể~1 và $0.68\text{~cm}$ trên Chủ thể~2. Ba vòng chu vi $V_1, V_2, V_3$ trên Chủ thể~1 lệch lần lượt $2.05\text{~cm}$, $5.60\text{~cm}$ và $4.48\text{~cm}$. Đóng góp lớn nhất vào MAE của Chủ thể~1 đến từ chỉ số bề rộng vai trước đạt $43.98\text{~cm}$ so với $50.0\text{~cm}$ và vai sau đạt $39.68\text{~cm}$ so với $53.0\text{~cm}$, trong đó hàm đánh giá dùng vai hiệu dụng $\max(\text{vai trước}, \text{vai sau})$ đối chiếu với mốc vai trước. Nguyên nhân vật lý là thước dây uốn vòng theo độ cong cơ vai và cơ lưng trên, trong khi ảnh hai chiều chỉ đo được hình chiếu thẳng ngang giữa hai điểm biên vai; cũng vì khác biệt chuẩn đo này mà nếu đưa trực tiếp số đo thước dây vai $50.0\text{~cm}$ vào bảng áo phẳng có vai cỡ \texttt{M} là $47.0\text{~cm}$, công thức sẽ coi cỡ \texttt{M} bị chật và đẩy lên cỡ \texttt{XL}.
+
+Thứ ba, trên cả ba bộ ảnh kiểm tra khắc nghiệt, hai chế độ \texttt{atm\_card} và \texttt{hybrid} đều cho cùng kết quả hạ cấp an toàn về \texttt{height\_fallback} thay vì sập chương trình hay xuất tỉ lệ sai lệch cực đoan. Ở ca \texttt{emtrai\_card\_occluded}, ngón tay che bớt cạnh thẻ làm ứng viên tứ giác bị thu nhỏ và suy ra chiều cao giả lên tới $296.5\text{~cm}$; cổng kiểm tra $[120, 220]\text{~cm}$ đã bác bỏ ngay ứng viên này. Về nguyên nhân sai số cao từ $8.69\text{~cm}$ đến $10.69\text{~cm}$ trên ba ca khắc nghiệt, cả ba đều được chụp khi Chủ thể~2 mặc áo phông thường nên vòng eo $V_2$ phồng thêm từ $29.20\text{~cm}$ đến $32.51\text{~cm}$. Riêng hai ca \texttt{card\_occluded} và \texttt{nonstd\_pose} có thêm độ dịch khoảng cách $14.1\%$ ở góc nghiêng đã được tự bù qua $H_{\text{cm}}$, còn chỉ ca \texttt{nonstd\_pose} phát sinh lệch bề rộng trước sau $16.5\%$ làm vòng ngực tăng lên $101.64\text{~cm}$ và đẩy MAE lên mức cao nhất $10.69\text{~cm}$. Ở ca \texttt{emtrai\_no\_card}, không có cảnh báo dịch khoảng cách hay lệch tư thế nhưng vòng eo đạt $108.51\text{~cm}$ vượt nhẹ thông số eo $108.0\text{~cm}$ của cỡ \texttt{M}, làm cỡ \texttt{M} bị gắn \texttt{Too Tight} và đẩy thẳng gợi ý lên cỡ \texttt{XL} do bảng \texttt{tshirt\_measured\_real} không có cỡ \texttt{L}.
 
 % ===========================================================================
-\subsection{\textbf{Fit Transparency and Warping Comparison}}
+\subsection{\textbf{Silhouette Backend and Clothing Sensitivity}}
+\label{sec:exp-sil-cloth}
+
+Thực nghiệm~2 tách thành hai phần đối chứng độc lập: so sánh backend phân đoạn hình bóng \texttt{YOLOv8n-seg} với \texttt{GrabCut} cổ điển trong cùng chế độ \texttt{height}, và khảo sát tác động của độ rộng trang phục mặc lúc chụp ảnh lên ba vòng đo $V_1, V_2, V_3$ ở chế độ \texttt{hybrid}. Bảng~\ref{tab:exp2-sil} và Bảng~\ref{tab:exp2-cloth} trình bày số liệu đo được, kết hợp biểu đồ độ trôi số đo tại Hình~\ref{fig:exp-clothing}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~2a: So sánh backend tách hình bóng \texttt{YOLOv8n-seg} và \texttt{GrabCut} trên 3 góc nhìn. Chỉ số IoU đo độ tương đồng của \texttt{GrabCut} so với mặt nạ tham chiếu \texttt{YOLOv8n-seg}, không phải mặt nạ gán nhãn thủ công.}
+\label{tab:exp2-sil}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.2cm} >{\ttfamily\raggedright\arraybackslash}p{1.6cm} >{\centering\arraybackslash}p{1.55cm} >{\centering\arraybackslash}p{1.55cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Chủ thể} & \normalfont\textbf{Backend} & \textbf{IoU Front vs.~YOLO $\uparrow$} & \textbf{IoU TB 3 góc $\uparrow$} & \textbf{MAE $\downarrow$ (cm)} & \textbf{Thời gian 3 góc $\downarrow$ (ms)} & \textbf{Cỡ gợi ý} \\
+\midrule
+Chủ thể 1 & yolo\_seg & 1.000 (mốc) & 1.000 (mốc) & 3.97 & 230.33 & S \\
+Chủ thể 1 & grabcut & 0.867 & 0.871 & 3.92 & 19\,608.12 & S \\
+\midrule
+Chủ thể 2 & yolo\_seg & 1.000 (mốc) & 1.000 (mốc) & 4.90 & 251.53 & S \\
+Chủ thể 2 & grabcut & 0.699 & 0.834 & 8.16 & 22\,055.56 & XL \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên Chủ thể~1 khi nền phòng tương đối tách biệt màu da, \texttt{GrabCut} đạt IoU trung bình $0.871$ so với mặt nạ tham chiếu \texttt{YOLOv8n-seg} và cho MAE thấp hơn rất nhẹ ở mức $3.92\text{~cm}$ so với $3.97\text{~cm}$ do \texttt{GrabCut} cắt hơi hụt nhẹ đường biên eo và hông ($V_2 = 73.25\text{~cm}$, $V_3 = 87.62\text{~cm}$), vô tình bù một phần độ lệch dương của \texttt{YOLOv8n-seg}. Tuy nhiên, thời gian xử lý ba góc của \texttt{GrabCut} lên tới $19\,608.12\text{~ms}$, chậm hơn khoảng $85$ lần so với $230.33\text{~ms}$ của \texttt{YOLOv8n-seg}. Khi sang Chủ thể~2 có hậu cảnh gần tông màu trang phục, IoU góc \texttt{Front} của \texttt{GrabCut} tụt mạnh xuống $0.699$ do dính nền vào vùng hông, kéo MAE tăng từ $4.90\text{~cm}$ lên $8.16\text{~cm}$, làm vòng hông tăng từ $101.09\text{~cm}$ lên $111.36\text{~cm}$ và đẩy sai cỡ gợi ý từ \texttt{S} sang \texttt{XL}, trong khi thời gian chạy là $22\,055.56\text{~ms}$, chậm hơn gần $88$ lần.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~2b: Ảnh hưởng của trang phục mặc khi chụp (\texttt{Base}, \texttt{Fitted}, \texttt{Baggy}) đến số đo chu vi và cỡ áo gợi ý khi yêu cầu chế độ \texttt{hybrid}; riêng ca \texttt{Baggy} trên Chủ thể~2 tự động hạ cấp về \texttt{height\_fallback} do không phát hiện thẻ.}
+\label{tab:exp2-cloth}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{1.2cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.3cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\textbf{Chủ thể} & \textbf{Trang phục} & \textbf{Độ trôi $V_1$ (cm)} & \textbf{Độ trôi $V_2$ (cm)} & \textbf{Độ trôi $V_3$ (cm)} & \textbf{MAE $\downarrow$ (cm)} & \textbf{Gợi ý / Conf} \\
+\midrule
+Chủ thể 1 & Base & $+2.05$ & $+5.60$ & $+4.48$ & 5.24 & M / 93.0\% \\
+Chủ thể 1 & Fitted & $+3.80$ & $+22.37$ & $+14.61$ & 8.50 & M / 93.1\% \\
+Chủ thể 1 & Baggy & $+13.82$ & $+36.04$ & $+24.44$ & 13.08 & XL / 94.8\% \\
+\midrule
+Chủ thể 2 & Base & $-6.97$ & $+9.02$ & $+7.64$ & 5.25 & S / 91.1\% \\
+Chủ thể 2 & Fitted & $+0.92$ & $+22.27$ & $+15.61$ & 7.11 & M / 87.2\% \\
+Chủ thể 2 & Baggy & $+6.34$ & $+38.39$ & $+32.57$ & 11.93 & XL / 85.1\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_clothing_sensitivity.png}
+    \caption{Xu hướng phồng số đo ba vòng $V_1, V_2, V_3$ và MAE khi người chụp chuyển từ trang phục gọn chuẩn (\texttt{Base}) sang áo vừa (\texttt{Fitted}) và áo rộng thụng (\texttt{Baggy}).}
+    \label{fig:exp-clothing}
+\end{figure}
+
+Số liệu ở Bảng~\ref{tab:exp2-cloth} lượng hóa rõ giới hạn vật lý của mọi phương pháp đo dựa trên hình bóng 2D: khi người dùng mặc áo rộng thụng \texttt{Baggy}, phần vải rủ ngang eo và hông tạo đường bao nhân tạo làm chu vi eo $V_2$ bị phóng đại thêm $+36.04\text{~cm}$ trên Chủ thể~1 từ $75.0\text{~cm}$ lên $111.04\text{~cm}$, và thêm $+38.39\text{~cm}$ trên Chủ thể~2 từ $76.0\text{~cm}$ lên $114.39\text{~cm}$, kéo MAE tăng hơn gấp đôi lên $13.08\text{~cm}$ và $11.93\text{~cm}$ và làm cả hai chủ thể đều bị đẩy gợi ý lên cỡ \texttt{XL}. Ngay cả với áo vừa \texttt{Fitted}, khoảng trống vải ở eo cũng làm $V_2$ tăng thêm hơn $22\text{~cm}$. Đáng chú ý là điểm tin cậy của Chủ thể~1 ở ca \texttt{Baggy} vẫn đạt $94.8\%$ vì hệ thống chỉ đo được độ sạch của hình bóng và thẻ chứ không nhận biết được lớp vải đang rủ ngoài cơ thể. Đây là bằng chứng định lượng khẳng định yêu cầu trang phục gọn sát người ở đầu vào là điều kiện tiên quyết.
+
+% ===========================================================================
+\subsection{\textbf{Fit Transparency and Geometric Warping}}
 \label{sec:exp-fit-warp}
-% TODO:
-% 1. Lưới ảnh so sánh Auto-Stretch vs True-Scale trên cùng người thử với các size S / M / L / XL + Fit Verdict.
-% 2. So sánh Affine vs Homography vs Delaunay Piecewise Affine (chất lượng hình học, alignment error, thời gian chạy).
+
+Thực nghiệm~3 kiểm chứng trực tiếp Mục tiêu thứ hai bằng hai phép đối chứng: so sánh lưới ảnh \texttt{Auto-Stretch} và \texttt{True-Scale} trên cùng Chủ thể~1 qua ba cỡ áo \texttt{S}, \texttt{M}, \texttt{XL}, và so sánh ba thuật toán biến dạng \texttt{affine}, \texttt{homography}, \texttt{delaunay} ở chế độ \texttt{true\_scale}. Bảng~\ref{tab:exp3-grid} cùng Hình~\ref{fig:exp-grid} trình bày kết quả đối chứng tính minh bạch kích cỡ.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~3a: So sánh kích thước hiển thị (px) giữa cấu hình mốc \texttt{auto\_stretch} dùng \texttt{affine} và cấu hình đề xuất \texttt{true\_scale} dùng \texttt{delaunay} trên Chủ thể~1 qua các cỡ áo \texttt{S}, \texttt{M}, \texttt{XL}.}
+\label{tab:exp3-grid}
+\begin{tabularx}{\textwidth}{@{} >{\centering\arraybackslash}p{1.2cm} >{\ttfamily\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{1.95cm} >{\centering\arraybackslash}p{1.75cm} >{\centering\arraybackslash}p{1.75cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Cỡ áo} & \normalfont\textbf{Chế độ / Warp} & \textbf{Nhận định Fit} & \textbf{Rộng đích (px)} & \textbf{Dài đích (px)} & \textbf{Diện tích mask (px)} \\
+\midrule
+S & auto\_stretch / affine & Too Tight & 208.1 & 299.6 & 56\,454 \\
+M & auto\_stretch / affine & Regular Fit & 208.1 & 299.6 & 56\,454 \\
+XL & auto\_stretch / affine & Oversized & 208.1 & 299.6 & 53\,717 \\
+\midrule
+S & true\_scale / delaunay & Too Tight & 269.1 & 311.3 & 78\,766 \\
+M & true\_scale / delaunay & Regular Fit & 284.9 & 348.2 & 93\,562 \\
+XL & true\_scale / delaunay & Oversized & 337.6 & 379.8 & 117\,581 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_autostretch_vs_truescale_grid.png}
+    \caption{Lưới $2 \times 4$ so sánh trực quan trên Chủ thể~1: ba cột đầu hiển thị cỡ \texttt{S}, \texttt{M}, \texttt{XL} giữa hàng trên \texttt{Auto-Stretch} dùng \texttt{affine} bất biến khung đích và hàng dưới \texttt{True-Scale} dùng \texttt{delaunay} tăng đơn điệu kích thước vật lý; cột thứ tư là hai ảnh chụp mặc thật đối chứng với áo cỡ \texttt{M} vừa người và áo cỡ \texttt{XL} rộng thụng.}
+    \label{fig:exp-grid}
+\end{figure}
+
+Bảng~\ref{tab:exp3-grid} cho thấy trong cấu hình mốc \texttt{auto\_stretch} kết hợp \texttt{affine}, cả ba cỡ áo \texttt{S}, \texttt{M} và \texttt{XL} đều bị ép về cùng một khung đích $208.1 \times 299.6\text{~px}$. Diện tích mặt nạ ở cỡ \texttt{XL} giảm nhẹ $4.8\%$ xuống $53\,717\text{~px}$ so với $56\,454\text{~px}$ ở \texttt{S} và \texttt{M} là do thí nghiệm dùng mẫu áo phẳng \texttt{shirt\_M\_blue.jpg} cho hai cỡ \texttt{S}, \texttt{M} và đổi sang mẫu \texttt{shirt\_XL\_navy.jpg} có phom cổ tròn và cắt tay khác cho cỡ \texttt{XL}. Đồng thời, khung đích của \texttt{auto\_stretch} rộng $208.1\text{~px}$ trông hẹp hơn cả cỡ \texttt{S} của \texttt{true\_scale} rộng $269.1\text{~px}$ vì công thức kéo giãn bám theo $1.14$ lần bề rộng thân ngực phẳng của người mặc, tương đương khoảng $39.4\text{~cm}$, nhỏ hơn nửa vòng ngực áo phẳng cỡ \texttt{S} là $51.0\text{~cm}$. Ngược lại, trong cấu hình đề xuất \texttt{true\_scale} kết hợp \texttt{delaunay}, bề rộng đích tăng đơn điệu từ $269.1\text{~px}$ ở cỡ \texttt{S} lên $284.9\text{~px}$ ở cỡ \texttt{M} và $337.6\text{~px}$ ở cỡ \texttt{XL}, kéo theo chiều dài tăng từ $311.3\text{~px}$ lên $379.8\text{~px}$ và diện tích vùng áo phủ tăng từ $78\,766\text{~px}$ lên $117\,581\text{~px}$. Cần lưu ý Thực nghiệm~3a so sánh hai cấu hình đầy đủ khác cả chế độ tỉ lệ lẫn thuật toán biến dạng; so sánh tách riêng ba thuật toán biến dạng trên cùng chế độ \texttt{true\_scale} được cô lập ngay ở Thực nghiệm~3b dưới đây. Quan sát Hình~\ref{fig:exp-grid} đối chiếu với cột ảnh mặc thật bên phải xác nhận cỡ \texttt{S} ngắn sát eo đúng nhãn \texttt{Too Tight}, cỡ \texttt{M} cân đối vai và gấu áo gần với ảnh mặc thật cỡ \texttt{M}, còn cỡ \texttt{XL} rủ rộng qua vai và trùm sâu qua hông tương ứng với ảnh mặc thật cỡ \texttt{XL}.
+
+Tiếp theo, Bảng~\ref{tab:exp3-warp} và Hình~\ref{fig:exp-warp} đối chiếu ba thuật toán biến dạng hình học trên cùng cỡ \texttt{M} chế độ \texttt{true\_scale} và hòa trộn \texttt{feathering}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~3b: So sánh ba thuật toán biến dạng hình học (\texttt{true\_scale}, cỡ \texttt{M}, hòa trộn \texttt{feathering}).}
+\label{tab:exp3-warp}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.0cm} >{\ttfamily\raggedright\arraybackslash}p{1.9cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}p{1.7cm} >{\centering\arraybackslash}p{1.7cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Chủ thể} & \normalfont\textbf{Thuật toán} & \textbf{Số điểm mốc} & \textbf{Sai số khớp $\downarrow$ (px)} & \textbf{Thời gian $\downarrow$ (ms)} & \textbf{Diện tích (px)} & \textbf{Seam Energy $\downarrow$} \\
+\midrule
+Chủ thể 1 & affine & 3 & 0.00 & 14.50 & 89\,825 & 221.13 \\
+Chủ thể 1 & homography & 4 & 0.00 & 23.96 & 87\,676 & 212.85 \\
+Chủ thể 1 & delaunay & 14 & 0.00 & 41.88 & 93\,562 & 215.07 \\
+\midrule
+Chủ thể 2 & affine & 3 & 0.00 & 34.34 & 96\,398 & 210.74 \\
+Chủ thể 2 & homography & 4 & 0.00 & 62.82 & 94\,081 & 208.63 \\
+Chủ thể 2 & delaunay & 14 & 0.00 & 53.27 & 100\,397 & 218.52 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_warping_comparison.png}
+    \caption{So sánh trực quan ba phương pháp biến dạng \texttt{Affine}, \texttt{Homography} và lưới tam giác \texttt{Delaunay} (14 điểm mốc) trên Chủ thể~1 cỡ \texttt{M}.}
+    \label{fig:exp-warp}
+\end{figure}
+
+Cả ba thuật toán đều đạt sai số kiểm tra nội suy $0.00\text{~px}$ trên đúng tập điểm neo của riêng từng phép biến đổi; kết quả này xác nhận tính chính xác số học của phép nội suy hình học theo bậc tự do tương ứng chứ không phải sai số trên tập điểm kiểm chứng độc lập ngoài lưới. Trên Chủ thể~1, \texttt{affine} chạy nhanh nhất với $14.50\text{~ms}$, \texttt{homography} mất $23.96\text{~ms}$ và \texttt{delaunay} mất $41.88\text{~ms}$; trên Chủ thể~2 xuất hiện dao động thời gian CPU đơn lượt khiến \texttt{homography} mất $62.82\text{~ms}$ cao hơn mức $53.27\text{~ms}$ của \texttt{delaunay}. Về hình học trực quan, \texttt{delaunay} cho phép kiểm soát cục bộ riêng giữa biên vai, ngực, eo và gấu áo thay vì kéo cứng toàn cục như \texttt{affine} hay \texttt{homography}.
 
 % ===========================================================================
-\subsection{\textbf{Blending Quality and Runtime Benchmark}}
+\subsection{\textbf{Blending Quality and CPU Runtime Benchmark}}
 \label{sec:exp-blend-perf}
-% TODO:
-% 1. So sánh Direct vs Feathering vs Pyramid vs Poisson (+ Color Transfer) theo Seam Energy và quan sát hiện tượng lệch màu / ghosting.
-% 2. Bảng latency (ms) từng mô-đun và ước lượng FPS trên CPU.
+
+\subsubsection{Blending Methods and Reinhard Color Transfer}
+
+Thực nghiệm~4 so sánh sáu cấu hình hòa trộn trên cùng đầu vào biến dạng \texttt{delaunay} cỡ \texttt{M} đối với cả hai chủ thể. Kết quả định lượng đầy đủ cho cả sáu cấu hình nằm ở Bảng~\ref{tab:exp4-blend}, còn ảnh đối chứng cận cảnh vùng thân trên của năm cấu hình đại diện nằm ở Hình~\ref{fig:exp-blend}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~4: Đối chiếu \texttt{Seam Energy} và thời gian xử lý giữa 6 cấu hình hòa trộn trên Chủ thể~1 (\texttt{CT1}) và Chủ thể~2 (\texttt{CT2}).}
+\label{tab:exp4-blend}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.0cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Cấu hình hòa trộn} & \textbf{Seam CT1 $\downarrow$} & \textbf{Time CT1 $\downarrow$ (ms)} & \textbf{Seam CT2 $\downarrow$} & \textbf{Time CT2 $\downarrow$ (ms)} & \textbf{Đánh giá thị giác} \\
+\midrule
+Direct Paste & 279.77 & 172.23 & 284.91 & 194.03 & Viền cắt cứng, lộ ranh giới rõ \\
+Feathering & 215.07 & 164.55 & 218.52 & 180.08 & Viền mềm, giữ màu gốc áo tốt nhất \\
+Feather + Reinhard CT & 133.38 & 407.06 & 139.19 & 440.55 & Viền êm hơn, áo xanh ngả tím nhẹ \\
+Laplacian Pyramid & 54.62 & 412.81 & 59.63 & 506.19 & Viền rất mượt, lộ quầng xanh quanh biên \\
+Poisson Clone & 49.61 & 256.76 & 52.21 & 286.05 & Chỉ số thấp nhất nhưng lem màu da nặng \\
+Pyramid + Reinhard CT & 45.97 & 755.22 & 50.36 & 693.30 & Seam thấp nhất, chậm nhất, mất độ bão hòa \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_blending_comparison.png}
+    \caption{So sánh trực quan vùng thân trên cắt cận cảnh của năm cấu hình hòa trộn đại diện trên Chủ thể~1 cỡ \texttt{M}; cấu hình thứ sáu \texttt{Pyramid + Reinhard CT} được báo cáo định lượng tại Bảng~\ref{tab:exp4-blend}. \texttt{Poisson} và \texttt{Pyramid} giảm mạnh Seam Energy nhưng làm lem màu da và tạo quầng biên; \texttt{Feathering} giữ màu vải thật tốt nhất.}
+    \label{fig:exp-blend}
+\end{figure}
+
+Thực nghiệm này ghi nhận hai phát hiện đáng chú ý khi đối chiếu số liệu với quan sát thị giác. Thứ nhất, nếu chỉ nhìn vào \texttt{Seam Energy}, \texttt{Poisson Clone} với mức $49.61$ và $52.21$, \texttt{Laplacian Pyramid} với mức $54.62$ và $59.63$, cùng \texttt{Pyramid + Reinhard CT} với mức $45.97$ và $50.36$ giảm mạnh độ gián đoạn biên từ $79\%$ đến $84\%$ so với \texttt{Direct Paste} ở mức $279.77$ và $284.91$. Tuy nhiên, khi kiểm tra ảnh trực quan ở Hình~\ref{fig:exp-blend}, \texttt{Poisson Clone} bị lem màu da và màu hậu cảnh rèm cửa tràn sâu vào thân áo xanh do điều kiện biên Dirichlet ép cường độ bên trong hòa theo màu biên ngoài. Tương tự, \texttt{Laplacian Pyramid} tạo quầng màu xanh nhạt quanh cánh tay ở các tầng tần số thấp và tốn hơn $412\text{~ms}$, còn \texttt{Feather + Reinhard CT} làm chiếc áo xanh hơi ngả sang tông tím do vùng nền tham chiếu \texttt{bg\_region} bao gồm cả phần da thân trần bên dưới mặt nạ áo khiến sắc độ dịch về tông ấm. Thứ hai, \texttt{Direct Paste} tốn $172.23\text{~ms}$, xấp xỉ thậm chí nhỉnh nhẹ so với $164.55\text{~ms}$ của \texttt{Feathering} trong một lượt đo đơn do chi phí chính của hàm \texttt{blend\_garment} nằm ở chuyển đổi mảng \texttt{float32} toàn khung hình $1280\text{~px}$ và bước tính \texttt{compute\_seam\_energy} đi kèm bên trong. Tổng hợp cả tốc độ và độ trung thực màu nhuộm sản phẩm, \texttt{Feathering} là chế độ mặc định hợp lý nhất cho tác vụ thử áo.
+
+\subsubsection{CPU Runtime Breakdown and FPS Estimation}
+
+Thực nghiệm~5 đo thời gian thực thi trung bình qua 3 lượt chạy ấm trên Chủ thể~1 ở chế độ \texttt{hybrid}, \texttt{yolo\_seg}, \texttt{delaunay} và \texttt{feathering} nhằm xác định nút cổ chai trên CPU. Bảng~\ref{tab:exp5-latency} và Hình~\ref{fig:exp-latency} tóm tắt phân rã độ trễ cho hai kịch bản vận hành gồm khởi tạo hồ sơ 3 góc nhìn và suy luận 1 góc chính diện.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Kết quả Thực nghiệm~5: Phân rã thời gian thực thi trên CPU (trung bình $\pm$ độ lệch chuẩn qua 3 lượt chạy ấm trên \texttt{toi\_base}).}
+\label{tab:exp5-latency}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Công đoạn / Kịch bản} & \textbf{Thời gian (ms)} & \textbf{Tỷ trọng} & \textbf{Ghi chú hiệu năng} \\
+\midrule
+Tiền xử lý 4 ảnh (\texttt{preprocessing}) & $640.22 \pm 55.99$ & 35.2\% & Giải mã JPEG độ phân giải cao và resize \\
+Hình bóng 3 góc (\texttt{silhouette\_3views}) & $447.67 \pm 12.68$ & 24.6\% & 3 lượt suy luận \texttt{YOLOv8n-seg} + Morphology \\
+Tư thế 3 góc (\texttt{pose\_3views}) & $269.51 \pm 33.21$ & 14.8\% & 3 lượt suy luận \texttt{YOLOv8n-pose} trên CPU \\
+Hòa trộn (\texttt{blending}, \texttt{feathering}) & $213.33 \pm 8.15$ & 11.7\% & Làm mượt alpha và tổng hợp ảnh $1280\text{~px}$ \\
+Tách nền áo (\texttt{garment\_segmentation}) & $134.02 \pm 5.85$ & 7.4\% & Chỉ chạy một lần cho mỗi mẫu áo mới \\
+Hiệu chuẩn tỉ lệ (\texttt{calibration}) & $58.56 \pm 0.23$ & 3.2\% & Wrist-ROI Lab Canny trên ảnh độ phân giải gốc \\
+Biến dạng lưới (\texttt{warping}, \texttt{delaunay}) & $40.81 \pm 7.08$ & 2.2\% & 14 điểm mốc, biến dạng ngược từng tam giác \\
+Đo đa góc nhìn (\texttt{measurement}) & $12.46 \pm 0.92$ & 0.7\% & Trừ cánh tay + quét dòng + Elip Ramanujan \\
+Đánh giá cỡ áo (\texttt{fit\_engine}) & $0.23 \pm 0.03$ & $<0.1\%$ & Chấm điểm XS--XL gần như tức thời \\
+\midrule
+\textbf{Tổng khởi tạo 3 góc (Onboarding)} & \textbf{1\,816.81} & \textbf{100.0\%} & \textbf{Tương đương $0.55\text{~FPS}$ (chạy 1 lần)} \\
+\textbf{Thử áo 1 góc Front (Feathering)} & \textbf{296.60} & -- & \textbf{$3.37\text{~FPS}$ (Pose $90.9$ + Warp $36.6$ + Blend $169.1$)} \\
+\textbf{Thử áo 1 góc Front (Pyramid)} & \textbf{580.08} & -- & \textbf{$1.72\text{~FPS}$ (Blend Pyramid $452.6\text{~ms}$)} \\
+\textbf{Đổi cỡ S/M/XL trên cùng ảnh} & \textbf{205.69} & -- & \textbf{$4.86\text{~FPS}$ (chỉ chạy lại Warp + Blend)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_latency_breakdown.png}
+    \caption{Phân rã độ trễ theo công đoạn trên CPU và so sánh thông lượng FPS giữa khởi tạo 3 góc nhìn, thử áo 1 góc chính diện và chuyển đổi cỡ áo tương tác.}
+    \label{fig:exp-latency}
+\end{figure}
+
+Kết quả đo cho thấy luồng khởi tạo đầy đủ 3 góc mất $1.82\text{~giây}$, hoàn toàn chấp nhận được cho thao tác đo một lần trên ảnh tĩnh. Sau khi đã có số đo và ảnh áo tách sẵn, luồng thử áo trên một góc chính diện bằng \texttt{delaunay} và \texttt{feathering} đạt $296.60\text{~ms}$ tương đương $3.37\text{~FPS}$, còn thao tác đổi cỡ \texttt{S}/\texttt{M}/\texttt{XL} trực tiếp trên cùng bức ảnh đạt $205.69\text{~ms}$ tương đương $4.86\text{~FPS}$. Con số $3.37\text{~FPS}$ trên CPU Python thuần chưa đủ cho trải nghiệm webcam mượt từ $15\text{~FPS}$ trở lên, nhưng đã định vị rõ hai nút cổ chai cần tối ưu ở hướng phát triển tương lai là suy luận \texttt{YOLOv8n-pose} mất $90.91\text{~ms}$ và vòng hòa trộn ảnh ở độ phân giải $1280\text{~px}$ mất $169.14\text{~ms}$.
 
 % ===========================================================================
 \subsection{\textbf{Failure Cases and Limitations}}
 \label{sec:exp-limitations}
-% TODO: Trình bày trung thực các ca lỗi: thẻ ATM bị chói/nghiêng/lệch mặt phẳng, nền ảnh áo phức tạp làm hỏng GrabCut, người đứng xoay nghiêng hoặc tay che thân, giới hạn 2D không mô phỏng nếp gấp vải 3D.
+
+Để đánh giá khách quan phạm vi áp dụng của hệ thống, Hình~\ref{fig:exp-failures} tổng hợp bốn ca lỗi điển hình phát hiện trực tiếp trong quá trình thực nghiệm trên tập ảnh thật.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{exp_failure_cases.png}
+    \caption{Bốn ca lỗi điển hình trên tập dữ liệu thực tế: (a) ngón tay che cạnh thẻ làm chiều cao suy ra đạt $296.5\text{~cm}$ và kích hoạt hạ cấp an toàn \texttt{height\_fallback}; (b) tư thế không chuẩn giơ tay cầm thẻ gần vai làm bỏ sót thẻ và phát sinh lệch bề rộng trước sau $16.5\%$; (c) áo rộng thụng phóng đại vòng eo $+36.04\text{~cm}$; (d) \texttt{GrabCut} dính gạch nền phòng trên \texttt{toi\_base} với vùng đỏ tràn nền so với viền xanh của \texttt{YOLOv8n-seg}, đạt Front IoU bằng $0.87$.}
+    \label{fig:exp-failures}
+\end{figure}
+
+Tổng hợp từ cả năm thực nghiệm, năm hạn chế chính ghi nhận trực tiếp trên tập ảnh hiện có gồm:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Quy mô tập dữ liệu thực tế còn nhỏ và rào cản quyền riêng tư:} Vì đầu vào yêu cầu chụp ảnh màu toàn thân ba góc nhìn kèm thẻ ngân hàng cầm tay cùng số đo thước dây chi tiết, việc thu thập từ nhiều người tham gia vướng trực tiếp quyền riêng tư hình ảnh cơ thể và thông tin thẻ. Do đó tập đánh giá thật hiện mới gồm 9 bộ ảnh của 2 chủ thể nam và 2 mẫu áo phông; hồ sơ nữ dù đã thiết kế trong cấu hình và kiểm thử trên dữ liệu tổng hợp vẫn chưa được kiểm chứng trên chủ thể nữ thực tế.
+    \item \textbf{Nhạy cảm với trang phục rộng và sai lệch đo vai 2D:} Quần áo rộng thụng làm phồng vòng eo $V_2$ thêm $+36\text{--}38\text{~cm}$, đẩy sai cỡ gợi ý lên \texttt{XL}. Ngoài ra, bề rộng vai đo qua hình chiếu thẳng hai chiều luôn nhỏ hơn số đo thước dây uốn cong qua cơ vai trên người có khuôn vai dày, thể hiện ở mức $43.98\text{~cm}$ so với $50.0\text{~cm}$ trên Chủ thể~1.
+    \item \textbf{Giới hạn vật lý của hiệu chuẩn bằng thẻ cầm tay:} Khi thẻ bị ngón tay che góc, xoay nghiêng góc lớn với tỷ lệ cạnh giảm về $1.413$ trên Chủ thể~1 hoặc bề mặt bóng lóa ánh đèn, phép dò cạnh Canny suy giảm độ chính xác hoặc phải hạ cấp về \texttt{height\_fallback}.
+    \item \textbf{Hạn chế của biến dạng hai chiều trên ảnh trải phẳng:} Các phương pháp biến dạng 2D không mô phỏng được nếp nhăn vải 3D theo lực căng cơ thể, không che khuất đúng lớp khi người dùng đưa cánh tay ra phía trước thân áo và chưa xử lý được trang phục có họa tiết biến dạng mạnh quanh nách.
+    \item \textbf{Đánh đổi giữa mượt biên và trung thực màu sắc:} \texttt{Poisson Clone} và \texttt{Laplacian Pyramid} đạt \texttt{Seam Energy} rất thấp nhưng gây lem màu da hoặc quầng màu trên hậu cảnh phòng phức tạp, buộc hệ thống phải ưu tiên \texttt{feathering}.
+\end{enumerate}

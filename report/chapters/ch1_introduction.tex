@@ -1,16 +1,42 @@
 \section{Introduction}
 \label{sec:intro}
 
-\textit{Chương này trình bày lý do lựa chọn đề tài và phạm vi hiện thực của hệ thống thử áo có nhận thức kích cỡ. Mục~1.1 nêu động lực xuất phát từ khoảng trống minh bạch kích cỡ và quyền riêng tư của các hệ thống thử đồ ảo hiện nay. Mục~1.2 phát biểu bài toán, xác lập các mục tiêu cụ thể và phân định phạm vi giữa phiên bản ảnh tĩnh hiện tại với hướng mở rộng thời gian thực. Cuối cùng, Mục~1.3 tóm tắt bố cục sáu chương của báo cáo.}
+\textit{Chương này trình bày động lực lựa chọn đề tài, phát biểu bài toán và phạm vi hiện thực của hệ thống thử áo có nhận thức kích cỡ. Mục~\ref{sec:motivation} phân tích khoảng trống về tính minh bạch kích cỡ và quyền riêng tư của các giải pháp thử đồ ảo hiện nay. Mục~\ref{sec:problem} chỉ rõ ba hạn chế kỹ thuật cần xử lý, xác lập ba mục tiêu cụ thể và phân định rạch ròi giữa phiên bản ảnh tĩnh trong đồ án này với định hướng mở rộng thời gian thực. Cuối cùng, Mục~\ref{sec:structure} tóm tắt bố cục sáu chương cùng hai phụ lục của báo cáo.}
 
+% ===========================================================================
 \subsection{\textbf{Motivation}}
-% TODO: Đi thẳng vào bản chất bài toán VTON: kéo giãn trang phục cho vừa khít khung thân làm mất thông tin kích cỡ vật lý + vấn đề quyền riêng tư khi gửi ảnh cơ thể lên cloud.
+\label{sec:motivation}
 
+Mua sắm thời trang trực tuyến vẫn đối mặt với tỷ lệ đổi trả cao do người mua không thể trực tiếp kiểm chứng độ vừa vặn của trang phục trên cơ thể mình. Thông thường, người tiêu dùng phải tự đo thủ công bằng thước dây hoặc ước lượng cảm tính dựa trên bảng thông số chiều cao và cân nặng của từng cửa hàng. Cách làm này dễ dẫn đến sai lệch vì hai người có cùng chiều cao và cân nặng vẫn có thể khác biệt đáng kể về bề rộng vai, vòng ngực và vòng eo.
+
+Để thu hẹp khoảng cách trải nghiệm, nhiều hệ thống thử đồ ảo, gọi tắt là Virtual Try-On (VTON), đã được phát triển nhằm ghép hình ảnh trang phục lên ảnh người dùng. Tuy nhiên, phần lớn các hệ thống phổ biến hiện nay tập trung tối ưu tính thẩm mỹ thị giác bằng cách tự động co giãn ảnh trang phục sao cho vừa khít khung thân của người mặc. Cách tiếp cận này làm triệt tiêu thông tin kích cỡ vật lý: dù người dùng chọn cỡ nhỏ hay cỡ lớn trên cùng một mẫu áo, hình ảnh hiển thị vẫn trông vừa vặn tương đương nhau. Khi thiếu tính minh bạch kích cỡ, người mua khó nhận ra chiếc áo đang chọn thực tế bị chật vai, ngắn thân hay rộng thùng thình.
+
+Bên cạnh bài toán kích cỡ, yếu tố quyền riêng tư cũng là rào cản lớn khi triển khai thực tế. Nhiều dịch vụ thử đồ ảo hiện đại yêu cầu người dùng tải ảnh toàn thân lên máy chủ đám mây để xử lý trên phần cứng đồ họa chuyên dụng. Việc truyền tải và lưu trữ ảnh cơ thể cá nhân trên hạ tầng bên ngoài tiềm ẩn rủi ro lộ lọt dữ liệu nhạy cảm. Nhu cầu về một giải pháp thử áo chạy hoàn toàn cục bộ trên máy tính cá nhân, không gửi ảnh ra ngoài và phản ánh trung thực kích cỡ vật lý của trang phục là động lực chính của đề tài này.
+
+% ===========================================================================
 \subsection{\textbf{Problem Statement}}
-% TODO:
-% 1. Ba hạn chế cốt lõi cần giải quyết (mất tỉ lệ thật khi auto-stretch, thiếu hiệu chuẩn pixel-to-cm, phụ thuộc GPU/cloud).
-% 2. Mục tiêu tối thượng + 3 mục tiêu cụ thể (Objective 1: True-Scale & Fit Transparency; Objective 2: Dual Calibration & Classical CV pipeline bám sát CO3057; Objective 3: 100% Local CPU + đánh giá định lượng & khả năng mở rộng real-time).
-% 3. Phân định rõ phạm vi: Static Image MVP trong đồ án này vs. Webcam Real-Time ở Future Work.
+\label{sec:problem}
 
+Từ khảo sát thực tế người dùng và các giải pháp thử đồ hiện hành, đề tài xác định ba vấn đề kỹ thuật cốt lõi cần giải quyết:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Mất thông tin kích cỡ vật lý khi ghép áo tự động:} Các quy trình thử đồ thông thường kéo giãn ảnh áo theo đường bao cơ thể người mặc thay vì ràng buộc theo thông số đo thật của từng cỡ áo. Hệ quả là ảnh thử không phân biệt được sự khác nhau giữa các cỡ từ nhỏ đến lớn và không cảnh báo được các vùng chật hay ngắn.
+    \item \textbf{Thiếu cơ chế quy đổi tỉ lệ từ điểm ảnh sang đơn vị đo thực tế:} Một bức ảnh hai chiều không chứa sẵn thông tin khoảng cách từ máy ảnh đến người chụp. Nếu không có vật chuẩn kích thước hoặc mốc quy đổi đáng tin cậy, hệ thống không thể ước lượng số đo cơ thể theo đơn vị centimet từ nhiều góc nhìn, cũng không thể quy đổi chính xác thông số cỡ áo lên hệ tọa độ ảnh.
+    \item \textbf{Phụ thuộc hạ tầng đám mây và rủi ro quyền riêng tư:} Các giải pháp dựa trên mô hình sinh ảnh cỡ lớn thường đòi hỏi bộ xử lý đồ họa cao cấp hoặc gửi ảnh lên máy chủ từ xa. Trong khi đó, một hệ thống phục vụ người dùng phổ thông cần vận hành nhẹ trên bộ xử lý trung tâm cục bộ, hạn chế lưu giữ ảnh gốc và tự động ẩn danh các vùng nhạy cảm khi xuất kết quả kiểm chứng.
+\end{enumerate}
+
+Từ ba vấn đề nêu trên, mục tiêu tối thượng của đề tài là xây dựng một hệ thống thử áo cục bộ có nhận thức kích cỡ, cho phép ước lượng số đo cơ thể đa góc nhìn, gợi ý cỡ áo kèm mức độ tin cậy và hiển thị ảnh thử áo bảo toàn tỉ lệ vật lý thật. Để cụ thể hóa định hướng này, báo cáo xác lập ba mục tiêu sau:
+
+\textbf{Mục tiêu thứ nhất} là xây dựng quy trình quy đổi tỉ lệ thật và ước lượng số đo cơ thể từ nhiều góc chụp tĩnh. Hệ thống cần hỗ trợ linh hoạt giữa hiệu chuẩn bằng vật tham chiếu kích thước chuẩn quốc tế như thẻ ngân hàng, hiệu chuẩn bằng chiều cao thực tế do người dùng cung cấp và chế độ kết hợp đối chiếu chéo kèm cơ chế dự phòng an toàn khi vật chuẩn bị che khuất hoặc không xuất hiện. Số đo ước lượng phải bao quát cả bề rộng thân trước, bề rộng lưng và các vòng đo cơ bản để đối chiếu trực tiếp với số đo thước dây.
+
+\textbf{Mục tiêu thứ hai} là bảo đảm tính minh bạch kích cỡ từ khâu đánh giá độ vừa vặn đến khâu hiển thị ảnh thử áo. Dựa trên bảng thông số kích cỡ thật của trang phục, hệ thống cần phân loại mức độ vừa vặn theo từng vùng cơ thể, ưu tiên tránh đề xuất cỡ bị chật và cung cấp chỉ số tin cậy có giải thích rõ thành phần. Khi hiển thị ảnh thử lên góc nhìn chính diện, kích thước áo trên ảnh phải tương ứng trực tiếp với cỡ áo được chọn để tạo sự tương phản trực quan giữa chế độ giữ tỉ lệ thật và chế độ kéo giãn thông thường.
+
+\textbf{Mục tiêu thứ ba} là bảo đảm vận hành hoàn toàn cục bộ trên bộ xử lý trung tâm theo nguyên tắc bảo vệ quyền riêng tư ngay từ thiết kế, đồng thời đánh giá định lượng toàn diện bằng thực nghiệm đối chứng. Quy trình xử lý phải nạp ảnh trực tiếp trong bộ nhớ, không lưu bản sao ảnh gốc người dùng, tự động làm mờ vùng nhạy cảm khi xuất hình minh họa, đo sai số số đo, chất lượng đường nối biên và thời gian chạy từng công đoạn nhằm đánh giá tính khả thi khi mở rộng sang xử lý thời gian thực.
+
+Về phạm vi hiện thực, đề tài phân định rõ giữa phiên bản hiện tại và hướng phát triển tương lai. Trong khuôn khổ đồ án môn học này, hệ thống được xây dựng dưới dạng phiên bản ảnh tĩnh cho trang phục áo thân trên, nhận đầu vào gồm ba góc chụp chính diện, nghiêng và sau lưng cùng một ảnh áo trải phẳng. Các tình huống thực tế như mặc trang phục rộng thụng, che khuất vật tham chiếu hay đứng lệch tư thế được đưa vào kiểm chứng nhằm xác định giới hạn hoạt động của hệ thống. Những nội dung mở rộng như xử lý luồng hình ảnh thời gian thực từ camera, thử trang phục thân dưới, mô phỏng nếp nhăn vải ba chiều và mở rộng tập dữ liệu đa dạng giới tính, vóc dáng được xếp vào hướng phát triển tiếp theo.
+
+% ===========================================================================
 \subsection{\textbf{Report Structure}}
-% TODO: Tóm tắt ngắn gọn Chương 2 -- Chương 6 và Phụ lục A.
+\label{sec:structure}
+
+Phần còn lại của báo cáo gồm năm chương và hai phụ lục. Chương~\ref{sec:background} trình bày nền tảng thị giác máy tính cổ điển gắn với nội dung môn học, cơ sở của các mô hình ước lượng tư thế và phân đoạn nhẹ trên bộ xử lý trung tâm, cùng phần khảo sát đối chiếu các công trình thử đồ ảo và đo cơ thể từ ảnh liên quan nhằm làm rõ khoảng trống nghiên cứu. Chương~\ref{sec:method} phân tích yêu cầu chức năng, yêu cầu phi chức năng gắn với bảo vệ quyền riêng tư, yêu cầu dữ liệu và bộ tiêu chí đánh giá, đồng thời hình thức hóa bài toán và thiết kế kiến trúc mô-đun tổng thể của hệ thống. Chương~\ref{sec:impl} mô tả ngăn xếp công nghệ, cấu trúc mã nguồn, chi tiết cài đặt từng mô-đun từ tiền xử lý đến hòa trộn ảnh và ẩn danh đầu ra, cùng kết quả kiểm thử tự động trên dữ liệu tổng hợp. Chương~\ref{sec:experiments} trình bày thiết lập thực nghiệm và kết quả đánh giá định lượng lẫn định tính qua năm kịch bản đối chứng trên tập ảnh thực tế, kèm phần phân tích thẳng thắn các ca lỗi và giới hạn của hệ thống. Chương~\ref{sec:conclusion} tổng kết toàn bộ công việc đã thực hiện, đối chiếu trực tiếp với ba mục tiêu của Chương~\ref{sec:intro}, rút ra các bài học kỹ thuật và đề xuất hướng phát triển sang ứng dụng thời gian thực. Cuối cùng, Phụ lục~\ref{sec:appendix-a} cung cấp địa chỉ kho mã nguồn cùng hướng dẫn tái lập, còn Phụ lục~\ref{sec:appendix-b} ghi nhận minh bạch phạm vi sử dụng công cụ AI hỗ trợ trong đồ án.

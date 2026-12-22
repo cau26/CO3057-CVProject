@@ -1,0 +1,26 @@
+\section{Source Code and Reproducibility}
+\label{sec:appendix-a}
+
+The complete source code, experimental configurations, automated test suite, and step-by-step installation instructions in \path{README.md} are publicly hosted on GitHub:
+
+\begin{itemize}[itemsep=3pt,topsep=4pt]
+    \item \textbf{Project Name:} Size-Aware Local Virtual Try-On with True-Scale Calibration (CO3057)
+    \item \textbf{GitHub Repository:} \\
+    {\small\url{https://github.com/cau26/CO3057-CVProject}}
+    \item \textbf{Public verification without private photos and reproduction of the 5 controlled experiments on Windows PowerShell:}
+\begin{lstlisting}[caption={Public automated test verification, single-case CLI try-on, and 5-experiment benchmark commands (PowerShell)}]
+python -m pytest -v
+
+python scripts/run_tryon.py `
+  --front data/user_private/toi_base/front.jpg `
+  --side data/user_private/toi_base/side.jpg `
+  --back data/user_private/toi_base/back.jpg `
+  --garment data/garments/shirt_M_blue.jpg `
+  --garment-id tshirt_measured_real --size M --height-cm 170 `
+  --calib-mode hybrid --warp-method delaunay --blend-method feathering `
+  --compare-baseline --save-output outputs/demo_run
+
+python scripts/run_experiments.py
+\end{lstlisting}
+\end{itemize}
+Private subject photographs under \path{data/user_private/} are excluded from the public repository via \path{.gitignore}; external reviewers can verify the entire pipeline via \texttt{python -m pytest -v} on synthetic inputs or substitute paths to their own three-view photographs.

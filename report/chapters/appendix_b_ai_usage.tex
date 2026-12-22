@@ -1,0 +1,32 @@
+\section{AI Usage Disclosure}
+\label{sec:appendix-b}
+
+Phụ lục này ghi nhận minh bạch phạm vi, mục đích và quy trình kiểm chứng khi sử dụng các công cụ trí tuệ nhân tạo hỗ trợ trong quá trình thực hiện đồ án cá nhân môn Thị giác Máy tính CO3057. Bản công khai tương ứng trong kho mã nguồn nằm tại tệp \path{AI_USAGE.md}.
+
+\paragraph{Công cụ AI đã sử dụng.}
+Quá trình phát triển có sử dụng trợ lý lập trình AI trong môi trường cục bộ gồm Antigravity chạy mô hình Gemini nhằm hỗ trợ tổng hợp tài liệu bài giảng, thiết kế kiến trúc phần mềm theo yêu cầu của tác giả, viết kiểm thử đơn vị, gỡ lỗi hình học xử lý ảnh và hỗ trợ định dạng bản thảo LaTeX. Ngoài ra, mô hình sinh ảnh được dùng ngoài kho mã nguồn để tạo 3 ảnh minh họa tư thế đứng và 2 sơ đồ vị trí đo thước dây giúp chuẩn hóa thao tác tự chụp; các ảnh minh họa này không đưa vào tập kiểm thử hay số liệu thực nghiệm.
+
+\paragraph{Phân định trách nhiệm và phạm vi sử dụng.}
+Bảng~\ref{tab:ai-usage} phân tách rạch ròi vai trò hỗ trợ của công cụ AI với phần quyết định, thu thập dữ liệu và kiểm chứng của tác giả.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Phân định vai trò của công cụ AI và trách nhiệm kiểm chứng của tác giả trong từng hạng mục đồ án.}
+\label{tab:ai-usage}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Hạng mục} & \textbf{Vai trò hỗ trợ của công cụ AI} & \textbf{Quyết định và kiểm chứng của tác giả} \\
+\midrule
+Tổng hợp kiến thức môn học & Tóm tắt các kỹ thuật từ 12 bộ slide bài giảng CO3057 vào bản đồ kiến thức tham khảo & Cung cấp tài liệu lớp, chọn lọc kỹ thuật áp dụng đúng phạm vi đồ án và kiểm tra lại công thức \\
+Định hướng đề tài \& Thiết kế hệ thống & Hỗ trợ thiết kế kiến trúc phần mềm, hợp đồng dữ liệu và chi tiết hóa công thức dựa theo yêu cầu do tác giả mô tả & Mô tả toàn bộ ý tưởng, yêu cầu và định hướng thiết kế gồm đầu vào ba góc nhìn, hiệu chuẩn đa chế độ, ưu tiên cỡ không chật, xử lý cục bộ trên CPU và kiến trúc hướng chủ thể trước \\
+Thu thập dữ liệu thật \& Ground Truth & Không tham gia, 0\% dữ liệu thực nghiệm sinh bởi AI & Tự chụp toàn bộ 27 ảnh ba góc nhìn trong phòng ở thực tế cho 9 trường hợp trên 2 chủ thể, chụp 2 ảnh áo phẳng thật và tự đo thước dây 7 chỉ số cơ thể cùng 3 cỡ áo \texttt{S}, \texttt{M}, \texttt{XL} \\
+Hiện thực mã nguồn \& Kiểm thử & Hỗ trợ viết mã Python trong \path{src/}, hai CLI trong \path{scripts/} và 35 kiểm thử tự động trong \path{tests/} & Tự cài đặt môi trường, chạy kiểm thử và thực nghiệm trên máy cá nhân; trực tiếp kiểm tra ảnh đầu ra để chỉ đạo sửa các lỗi thực tế về nhận nhầm nền, ngón tay che thẻ, cánh tay chạm thân và lem màu Poisson \\
+Viết báo cáo LaTeX \& Tài liệu & Hỗ trợ dựng khung LaTeX theo mẫu tác giả cung cấp, kiểm tra tham chiếu chéo, biên soạn bản thảo theo văn phong yêu cầu và rà soát định dạng & Đặt quy chuẩn văn phong top-down không thổi phồng, đọc duyệt từng chương, loại bỏ nội dung dư thừa hoặc lệch miền dữ liệu và chỉnh sửa nội dung cuối cùng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Quy trình kiểm chứng và cam kết liêm chính học thuật.}
+Toàn bộ giá trị MAE, IoU, \texttt{Seam Energy}, kích thước điểm ảnh và độ trễ CPU trong báo cáo đều được trích trực tiếp từ tệp kết quả chạy thật \path{outputs/phase2_experiments/summary_all.json} và kết quả \texttt{pytest} đạt 35/35 ca trên máy cá nhân của tác giả. Mọi tài liệu tham khảo đều là công trình thực và các số liệu bài báo liên quan ở Chương~\ref{sec:background} đều ghi rõ thuộc tác giả bài báo gốc. Ảnh cá nhân trong \path{data/user_private/} không đẩy lên kho công khai và mọi hình minh họa trong báo cáo đều đã làm mờ khuôn mặt cùng nội dung bên trong thẻ. Tác giả đã trực tiếp rà soát, chạy thử, nắm rõ cơ chế hoạt động của toàn bộ mã nguồn cùng công thức và chịu hoàn toàn trách nhiệm học thuật đối với đồ án.

@@ -1,0 +1,199 @@
+% 'draft' mode can be used to speed up compilation
+\documentclass[oneside,final]{hcmut-report}
+\usepackage{codespace}
+\graphicspath{{graphics/}}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\footnotesize\texttt{// #1}}}
+\usepackage{subcaption}
+\floatname{algorithm}{Algorithm}
+
+% Encodings & Symbols
+\usepackage{gensymb,textcomp}
+
+% Tables & Lists
+\usepackage{array,longtable,multicol,multirow,siunitx,tabularx}
+\usepackage{enumitem}
+
+% Graphics & Floats
+\usepackage{caption,float}
+\usepackage[export]{adjustbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% References
+\usepackage[nameinlink]{cleveref}
+
+% Report Metadata
+\coursename{Computer Vision (CO3057)}
+\reporttype{Project Report}
+\title{Size-Aware Local Virtual Try-On with True-Scale Calibration}
+\advisor{%
+  & Dr. Nguyễn Đức Dũng \\
+}
+\stuname{%
+  & Nguyễn Hữu Cầu & 2352129 \\
+}
+\reporttime{December 2026}
+
+\setlength{\emergencystretch}{3em}
+\AtBeginDocument{\counterwithin{lstlisting}{section}}
+
+\begin{document}
+\coverpage
+
+% ----------------------------------------------------------------------
+% ABSTRACT (Unnumbered, excluded from Table of Contents)
+% ----------------------------------------------------------------------
+\pagenumbering{gobble}
+
+\section*{\centering Abstract}
+
+Existing virtual try-on systems primarily optimize visual plausibility by stretching garment images to fit the wearer's torso silhouette. That strategy erases physical sizing cues across garment sizes, while most generative try-on pipelines require high-end graphics hardware or cloud servers that process personal body images externally, raising privacy concerns. In this Computer Vision course project, a local, CPU-only, size-aware virtual try-on prototype is designed and implemented under a privacy-by-design workflow. The system adopts a subject-first pipeline over three static views comprising front, side, and back photographs together with a flat-lay garment image. It combines two lightweight inference models, \texttt{YOLOv8n-pose} and \texttt{YOLOv8n-seg}, with classical computer vision operators including mathematical morphology, wrist-guided ISO/IEC 7810 ID-1 reference card detection in CIE Lab color space, multi-view body circumference estimation via Ramanujan's ellipse approximation with pose-guided arm subtraction, non-tight-prioritized size recommendation with explicit confidence scoring, true-scale geometric warping using Affine, Homography, and Delaunay piecewise affine transforms, and image blending with optional Reinhard Lab color transfer. The implementation passes 35 automated unit and integration tests on synthetic data and is evaluated through five controlled experiments on a self-collected indoor dataset of 9 three-view cases from 2 male subjects and 2 tape-measured garments to demonstrate technical feasibility. On the two standard-outfit subjects, hybrid scale calibration achieves mean absolute errors of $5.24\text{~cm}$ and $5.25\text{~cm}$, all three card stress tests safely trigger height-based fallback, true-scale rendering on Subject~1 exhibits monotonic growth from Size~\texttt{S} at $269.1 \times 311.3\text{~px}$ to Size~\texttt{XL} at $337.6 \times 379.8\text{~px}$ rather than collapsing to an invariant $208.1 \times 299.6\text{~px}$ under auto-stretch, and single-view front try-on runs at $3.37\text{~FPS}$ on CPU. Failure cases and unverified aspects are reported candidly, including waist inflation exceeding $36\text{~cm}$ under baggy clothing, color bleeding under Poisson blending, lack of real female test subjects, and small real-world sample size constrained by body-image privacy barriers, establishing a clear roadmap toward multi-gender data collection and real-time webcam optimization.
+
+% ----------------------------------------------------------------------
+% TABLE OF CONTENTS / FIGURES / TABLES (Roman numerals: i, ii, ...)
+% ----------------------------------------------------------------------
+\clearpage
+\pagenumbering{roman}
+\tableofcontents
+
+\clearpage
+\listoffigures
+\addcontentsline{toc}{section}{List of Figures}
+
+\clearpage
+\listoftables
+\addcontentsline{toc}{section}{List of Tables}
+
+% ----------------------------------------------------------------------
+% MAIN CHAPTERS (Arabic numerals: 1, 2, 3, ...)
+% ----------------------------------------------------------------------
+\clearpage
+\pagenumbering{arabic}
+\input{chapters_en/ch1_introduction}
+
+\clearpage
+\input{chapters_en/ch2_background}
+
+\clearpage
+\input{chapters_en/ch3_method}
+
+\clearpage
+\input{chapters_en/ch4_implementation}
+
+\clearpage
+\input{chapters_en/ch5_experiments}
+
+\clearpage
+\input{chapters_en/ch6_conclusion}
+
+% ----------------------------------------------------------------------
+% REFERENCES
+% ----------------------------------------------------------------------
+\clearpage
+\begin{thebibliography}{99}
+
+\bibitem[Szeliski(2022)]{szeliski2022cv}
+R.~Szeliski,
+``Computer Vision: Algorithms and Applications,''
+2nd~ed., Springer, 2022.
+
+\bibitem[Bradski(2000)]{bradski2000opencv}
+G.~Bradski,
+``The OpenCV Library,''
+\textit{Dr. Dobb's Journal of Software Tools}, 2000.
+
+\bibitem[Canny(1986)]{canny1986edge}
+J.~Canny,
+``A Computational Approach to Edge Detection,''
+\textit{IEEE Transactions on Pattern Analysis and Machine Intelligence}, vol.~8, no.~6, pp.~679--698, 1986.
+
+\bibitem[Burt and Adelson(1983)]{burt1983spline}
+P.~J.~Burt and E.~H.~Adelson,
+``A Multiresolution Spline with Application to Image Mosaics,''
+\textit{ACM Transactions on Graphics}, vol.~2, no.~4, pp.~217--236, 1983.
+
+\bibitem[Reinhard et al.(2001)]{reinhard2001color}
+E.~Reinhard, M.~Ashikhmin, B.~Gooch, and P.~Shirley,
+``Color Transfer between Images,''
+\textit{IEEE Computer Graphics and Applications}, vol.~21, no.~5, pp.~34--41, 2001.
+
+\bibitem[P\'erez et al.(2003)]{perez2003poisson}
+P.~P\'erez, M.~Gangnet, and A.~Blake,
+``Poisson Image Editing,''
+\textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~22, no.~3, pp.~313--318, 2003.
+
+\bibitem[Rother et al.(2004)]{rother2004grabcut}
+C.~Rother, V.~Kolmogorov, and A.~Blake,
+``GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts,''
+\textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~23, no.~3, pp.~309--314, 2004.
+
+\bibitem[Ramanujan(1914)]{ramanujan1914modular}
+S.~Ramanujan,
+``Modular Equations and Approximations to $\pi$,''
+\textit{Quarterly Journal of Mathematics}, vol.~45, pp.~350--372, 1914.
+
+\bibitem[ISO/IEC(2019)]{iso7810}
+ISO/IEC,
+``ISO/IEC 7810:2019 --- Identification Cards --- Physical Characteristics,''
+International Organization for Standardization, Geneva, Switzerland, 2019.
+
+\bibitem[Jocher et al.(2023)]{jocher2023yolov8}
+G.~Jocher, A.~Chaurasia, and J.~Qiu,
+``Ultralytics YOLOv8,''
+2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+
+\bibitem[Wang et al.(2018)]{wang2018cpvton}
+B.~Wang, H.~Zheng, X.~Liang, Y.~Chen, L.~Lin, and M.~Yang,
+``Toward Characteristic-Preserving Image-Based Virtual Try-On Network,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, pp.~589--604, 2018.
+
+\bibitem[Choi et al.(2021)]{choi2021vitonhd}
+S.~Choi, S.~Park, M.~Lee, and J.~Choo,
+``VITON-HD: High-Resolution Virtual Try-On via Misalignment-Aware Normalization,''
+in \textit{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, pp.~14131--14140, 2021.
+
+\bibitem[Lee et al.(2022)]{lee2022hrviton}
+S.~Lee, G.~Gu, S.~Park, S.~Choi, and J.~Choo,
+``High-Resolution Virtual Try-On with Misalignment and Occlusion-Handled Conditions,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, pp.~204--219, 2022.
+
+\bibitem[Choi et al.(2024)]{choi2024idmvton}
+Y.~Choi, S.~Kwak, K.~Lee, H.~Choi, and J.~Shin,
+``Improving Diffusion Models for Authentic Virtual Try-on in the Wild,''
+in \textit{Proceedings of the European Conference on Computer Vision (ECCV)}, 2024.
+
+\bibitem[Zuiderveld(1994)]{zuiderveld1994clahe}
+K.~Zuiderveld,
+``Contrast Limited Adaptive Histogram Equalization,''
+in \textit{Graphics Gems IV}, Academic Press, pp.~474--485, 1994.
+
+\bibitem[Ren et al.(2015)]{ren2015fasterrcnn}
+S.~Ren, K.~He, R.~Girshick, and J.~Sun,
+``Faster R-CNN: Towards Real-Time Object Detection with Region Proposal Networks,''
+in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol.~28, pp.~91--99, 2015.
+
+\bibitem[Loper et al.(2015)]{loper2015smpl}
+M.~Loper, N.~Mahmood, J.~Romero, G.~Pons-Moll, and M.~J.~Black,
+``SMPL: A Skinned Multi-Person Linear Model,''
+\textit{ACM Transactions on Graphics (SIGGRAPH Asia)}, vol.~34, no.~6, pp.~248:1--248:16, 2015.
+
+\bibitem[Ruiz et al.(2022)]{ruiz2022bodym}
+N.~Ruiz, M.~Bellver, T.~Bolkart, A.~Arora, M.~C.~Lin, J.~Romero, and R.~Bala,
+``Human Body Measurement Estimation with Adversarial Augmentation,''
+in \textit{Proceedings of the International Conference on 3D Vision (3DV)}, pp.~219--230, 2022.
+
+\end{thebibliography}
+
+% ----------------------------------------------------------------------
+% APPENDICES
+% ----------------------------------------------------------------------
+\clearpage
+\appendix
+\input{chapters_en/appendix_a_code}
+
+\clearpage
+\input{chapters_en/appendix_b_ai_usage}
+
+\end{document}

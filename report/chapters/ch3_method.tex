@@ -1,39 +1,210 @@
 \section{Proposed Methodology and System Design}
 \label{sec:method}
 
-\textit{Chương này chuyển hóa các mục tiêu ở Chương~\ref{sec:intro} và nền tảng ở Chương~\ref{sec:background} thành thiết kế kỹ thuật hoàn chỉnh. Mục~\ref{sec:requirements} phân tích yêu cầu chức năng, phi chức năng, nguyên tắc bảo mật cục bộ và bộ thước đo đánh giá. Mục~\ref{sec:formulation} hình thức hóa cơ chế hiệu chuẩn tỉ lệ kép, phép tính độ vừa vặn và sự khác biệt giữa biến đổi kéo giãn với biến đổi giữ tỉ lệ thật. Cuối cùng, Mục~\ref{sec:design} trình bày kiến trúc bảy mô-đun và luồng dữ liệu của hệ thống.}
+\textit{Chương này chuyển hóa các mục tiêu ở Chương~\ref{sec:intro} cùng nền tảng lý thuyết ở Chương~\ref{sec:background} thành thiết kế hệ thống hoàn chỉnh theo hướng từ trên xuống. Mục~\ref{sec:requirements} xác định các yêu cầu chức năng, phi chức năng, nguyên tắc bảo vệ quyền riêng tư, yêu cầu dữ liệu và bộ tiêu chí đánh giá. Mục~\ref{sec:formulation} hình thức hóa bốn bài toán kỹ thuật trọng tâm gồm hiệu chuẩn tỉ lệ đa chế độ, đo nhân trắc học đa góc nhìn, đánh giá độ vừa vặn kèm độ tin cậy và biến dạng hình học giữa chế độ kéo giãn với chế độ giữ tỉ lệ thật. Cuối cùng, Mục~\ref{sec:design} trình bày kiến trúc mô-đun tổng thể, sơ đồ luồng dữ liệu và mã giả điều phối toàn bộ quy trình.}
 
 % ===========================================================================
 \subsection{\textbf{Requirements Analysis}}
 \label{sec:requirements}
 
 \subsubsection{Functional Requirements}
-% TODO: Liệt kê các nhóm chức năng chính gắn với từng mục tiêu.
+
+Hệ thống được phân rã thành sáu nhóm yêu cầu chức năng chính bám sát ba mục tiêu của đồ án:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Tiền xử lý đa định dạng trong bộ nhớ:} Hỗ trợ nạp trực tiếp các định dạng ảnh phổ biến gồm \texttt{.jpg}, \texttt{.png}, \texttt{.webp} và \texttt{.bmp}, tự động hiệu chỉnh hướng xoay theo siêu dữ liệu EXIF, chuẩn hóa kích thước làm việc và lưu giữ bản ảnh độ phân giải gốc trong RAM phục vụ dò tìm vật tham chiếu.
+    \item \textbf{Phát hiện tư thế và hình bóng ba góc nhìn:} Trích xuất 17 khớp xương và mặt nạ cơ thể sạch trên cả ba góc chụp chính diện \texttt{Front}, nghiêng \texttt{Side} và sau lưng \texttt{Back}, đồng thời hỗ trợ chuyển đổi linh hoạt giữa backend phân đoạn học sâu nhẹ và backend cổ điển để thực nghiệm đối chứng.
+    \item \textbf{Hiệu chuẩn tỉ lệ đa chế độ có cơ chế bảo vệ:} Cho phép chạy ở ba chế độ gồm \texttt{atm\_card} dùng thẻ chuẩn ISO/IEC 7810 ID-1, \texttt{height} dùng chiều cao thực tế và \texttt{hybrid} kết hợp đối chiếu chéo hai nguồn. Hệ thống phải tự phát hiện ca thẻ lỗi hoặc bị che khuất để hạ cấp an toàn sang hiệu chuẩn theo chiều cao.
+    \item \textbf{Ước lượng số đo cơ thể và đánh giá độ vừa vặn:} Đo chiều cao, bề rộng vai trước, bề rộng vai sau, chiều dài thân và ba vòng chu vi ngực $V_1$, eo $V_2$, hông $V_3$. Đối chiếu với bảng thông số cỡ áo từ \texttt{XS} đến \texttt{XL} cho cả biểu mẫu nam hoặc unisex và biểu mẫu nữ, đề xuất cỡ tối ưu tránh chật kèm điểm tin cậy có phân rã thành phần.
+    \item \textbf{Tách nền áo, biến dạng giữ tỉ lệ thật và hòa trộn:} Tách áo trải phẳng khỏi nền, định vị lưới điểm mốc trang phục, hỗ trợ đối chiếu hai chế độ tỉ lệ \texttt{true\_scale} và \texttt{auto\_stretch}, ba thuật toán biến dạng hình học và bốn phương pháp hòa trộn cùng tùy chọn cân bằng ánh sáng.
+    \item \textbf{Xuất chẩn đoán ẩn danh và bảng đánh giá định lượng:} Tạo các hình trực quan khung xương, mặt nạ, đường quét đo, bảng tổng hợp độ vừa vặn và tệp \texttt{metrics.json} ghi nhận sai số đo, độ mượt biên và thời gian chạy từng công đoạn.
+\end{enumerate}
 
 \subsubsection{Non-Functional Requirements and Privacy-by-Design}
-% TODO: 100% Local CPU, không gọi API ngoài, xử lý in-memory, không ghi ảnh gốc người dùng xuống đĩa, thiết kế mô-đun dễ hoán đổi thuật toán.
+
+Các ràng buộc phi chức năng tập trung vào khả năng vận hành cục bộ và bảo vệ quyền riêng tư của người dùng:
+
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Chạy 100\% cục bộ trên CPU:} Toàn bộ quy trình xử lý từ nạp ảnh đến xuất kết quả chỉ chạy trên CPU cục bộ, không gọi dịch vụ đám mây và không truyền dữ liệu ra mạng sau khi đã có tệp trọng số nhẹ.
+    \item \textbf{Bảo vệ quyền riêng tư ngay từ thiết kế:} Ảnh đầu vào của người dùng chỉ tồn tại trong bộ nhớ RAM suốt quá trình suy luận; pipeline không tự động sao chép ảnh gốc ra đĩa. Mọi ảnh chẩn đoán hoặc ảnh thử áo khi xuất ra tệp đều mặc định làm mờ Gaussian vùng khuôn mặt và vùng nội dung bên trong thẻ ngân hàng.
+\end{itemize}
 
 \subsubsection{Data Requirements and Constraints}
-% TODO: Định dạng ảnh người đứng, ảnh áo flat-lay, bảng thông số size S/M/L/XL (JSON), giả định chụp thẳng mặt phẳng cơ thể.
+
+Để bảo đảm tính hợp lệ hình học của quy trình đo từ ảnh hai chiều, dữ liệu đầu vào tuân thủ các điều kiện sau:
+\begin{itemize}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Bộ ảnh người dùng:} Gồm ba ảnh toàn thân \texttt{Front}, \texttt{Side} và \texttt{Back}. Ở cấu hình chuẩn, người chụp mặc trang phục gọn sát người, đứng thẳng và tách nhẹ hai cánh tay khỏi hông để đường bao thân không dính vào cánh tay. Ở ảnh \texttt{Front}, thẻ chuẩn ISO/IEC 7810 ID-1 có kích thước $8.56\text{~cm} \times 5.398\text{~cm}$~\cite{iso7810} được cầm áp phẳng cùng mặt phẳng cơ thể, không che góc và không đưa sát về phía ống kính.
+    \item \textbf{Ảnh trang phục và bảng kích cỡ:} Ảnh áo chụp trải phẳng từ trên xuống trên nền tương phản, đi kèm bảng thông số JSON khai báo chiều rộng vai, vòng ngực, vòng eo và chiều dài áo theo đơn vị centimet cho từng cỡ.
+    \item \textbf{Ràng buộc phạm vi:} Hệ thống hoạt động trên ảnh tĩnh của trang phục áo thân trên, giả định máy ảnh đặt tương đối ngang tầm thân và biến dạng trên mặt phẳng hai chiều không mô phỏng nếp nhăn vải ba chiều.
+\end{itemize}
 
 \subsubsection{Evaluation Criteria}
 \label{sec:evaluation}
-% TODO: Bảng ánh xạ thước đo: Calibration Error (cm/%), Seam Energy, Alignment Error, Latency (ms/stage) & FPS, Fit Consistency.
+
+Bảng~\ref{tab:eval-criteria} định nghĩa sáu thước đo định lượng dùng để kiểm chứng trực tiếp ba mục tiêu ở Chương~\ref{sec:intro}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Bộ tiêu chí đánh giá định lượng ánh xạ theo mục tiêu đề tài. Ký hiệu $\downarrow$ chỉ càng nhỏ càng tốt, $\uparrow$ chỉ càng lớn càng tốt.}
+\label{tab:eval-criteria}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.9cm} >{\centering\arraybackslash}p{1.2cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Thước đo} & \textbf{Chiều} & \textbf{Đơn vị / Công thức} & \textbf{Ý nghĩa đánh giá} \\
+\midrule
+Sai số đo MAE và Sai số tương đối & $\downarrow$ & cm và \% so với thước dây & Kiểm chứng độ chính xác hiệu chuẩn tỉ lệ và đo 7 chỉ số cơ thể \\
+Intersection over Union (IoU) & $\uparrow$ & $[0, 1]$ so với mặt nạ tham chiếu \texttt{YOLOv8n-seg} & Đánh giá độ tương đồng tách hình bóng giữa backend cổ điển \texttt{GrabCut} và \texttt{YOLOv8n-seg} \\
+Độ nhất quán tỉ lệ True-Scale & $\uparrow$ & Bề rộng, dài và diện tích mask (px) & Xác minh kích thước hiển thị tăng đơn điệu theo cỡ áo thay vì bất biến \\
+Sai số khớp điểm mốc Alignment Error & $\downarrow$ & L2 trung bình (px) & Kiểm tra độ khớp nội suy hình học tại các điểm neo của Affine, Homography, Delaunay \\
+Năng lượng biên Seam Energy & $\downarrow$ & $\overline{|\partial_x I| + |\partial_y I|}$ tại vành biên 4~px & Đánh giá độ mượt chuyển tiếp cường độ dọc đường nối áo và nền qua nhân elip $5\times 5$ \\
+Độ trễ từng bước và FPS & $\downarrow$ / $\uparrow$ & ms/giai đoạn và khung hình/giây & Phân tích nút cổ chai CPU và ước lượng khả năng mở rộng thời gian thực \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 % ===========================================================================
 \subsection{\textbf{Problem Formulation}}
 \label{sec:formulation}
 
-\subsubsection{Dual Scale Calibration: Height-Based vs. Reference Card}
-% TODO: Công thức quy đổi pixel-to-cm theo chiều cao nhập tay và theo thẻ chuẩn ISO/IEC 7810 ID-1 (8.56 cm x 5.398 cm, tỉ lệ cạnh ~1.586).
+\subsubsection{Multi-Mode Scale Calibration and Cross-View Propagation}
 
-\subsubsection{Fit Ratio and Fit Verdict}
-% TODO: Công thức chênh lệch kích thước áo vs số đo cơ thể -> phân loại Too Tight / Slim Fit / Regular Fit / Oversized và vùng cảnh báo.
+Đặt $H_{\text{px}}^{(v)}$ là chiều cao hình bóng người tính theo điểm ảnh trên góc nhìn $v \in \{\text{front}, \text{side}, \text{back}\}$. Khi phát hiện được tứ giác thẻ chuẩn trên ảnh chính diện có cạnh dài $L_{\text{px}}$ và cạnh ngắn $S_{\text{px}}$, kích thước chuẩn quốc tế ISO/IEC 7810 ID-1 là $W_{\text{card}} = 8.56\text{~cm}$ và $H_{\text{card}} = 5.398\text{~cm}$, tương ứng tỷ lệ khung hình chuẩn $r^* = 1.5858$. Trong ảnh chụp thực tế, bàn tay cầm thẻ thường hơi xoay quanh trục đứng làm cạnh dài bị co ngắn theo phối cảnh nhiều hơn cạnh ngắn. Nếu lấy trung bình đơn giản hai cạnh, tỉ lệ quy đổi sẽ bị phóng đại sai lệch. Vì vậy, hệ thống dùng ước lượng bù góc nghiêng:
+\begin{equation}
+    s_{\text{card}} = \min\left(\frac{W_{\text{card}}}{L_{\text{px}}},\; \frac{H_{\text{card}}}{S_{\text{px}}}\right) \quad \text{(cm/px)}.
+    \label{eq:card-scale}
+\end{equation}
+Mọi ứng viên thẻ phải vượt qua cổng kiểm tra nhân trắc học đối với chiều cao suy ra $H_{\text{implied}} = s_{\text{card}} \cdot H_{\text{px}}^{(\text{front})} \in [120, 220]\text{~cm}$. Nếu vượt ngoài khoảng này, ứng viên bị bác bỏ ngay để tránh lỗi do ngón tay che một phần cạnh thẻ hoặc nhận nhầm vật thể nền.
+
+Khi người dùng cung cấp chiều cao thực tế $H_{\text{user}}$, tỉ lệ quy đổi theo chiều cao là $s_{\text{height}} = H_{\text{user}} / H_{\text{px}}^{(\text{front})}$. Ở chế độ kết hợp \texttt{hybrid}, hệ thống tính độ lệch tương đối $\delta = |s_{\text{card}} - s_{\text{height}}| / s_{\text{height}} \times 100\%$ và so với ngưỡng cảnh báo $\tau = 8.0\%$:
+\begin{equation}
+    s_{\text{front}} =
+    \begin{cases}
+        0.60\, s_{\text{card}} + 0.40\, s_{\text{height}}, & \text{nếu } \delta \le \tau, \\
+        0.30\, s_{\text{card}} + 0.70\, s_{\text{height}}, & \text{nếu } \delta > \tau.
+    \end{cases}
+    \label{eq:hybrid-scale}
+\end{equation}
+Nếu thẻ không được phát hiện hoặc bị cổng nhân trắc học bác bỏ trong khi có $H_{\text{user}}$, cả hai chế độ \texttt{atm\_card} và \texttt{hybrid} đều hạ cấp an toàn về $s_{\text{front}} = s_{\text{height}}$ với nhãn \texttt{height\_fallback} và hạ độ tin cậy hiệu chuẩn xuống $0.65$ khi nhận diện đầy đủ toàn thân hoặc $0.45$ nếu khuyết phần chân. Sau khi xác định chiều cao ước lượng $H_{\text{cm}} = s_{\text{front}} \cdot H_{\text{px}}^{(\text{front})}$, tỉ lệ cho góc nghiêng và góc lưng được truyền trực tiếp mà không yêu cầu cầm thẻ lại ở các ảnh sau:
+\begin{equation}
+    s_{v} = \frac{H_{\text{cm}}}{H_{\text{px}}^{(v)}}, \qquad v \in \{\text{side}, \text{back}\}.
+    \label{eq:cross-view-prop}
+\end{equation}
+Cơ chế truyền này tự động bù sai khác nếu người chụp đứng gần hoặc xa máy ảnh hơn giữa ba lần chụp.
+
+\subsubsection{Multi-View Body Measurement with Arm Subtraction}
+
+Trên ảnh \texttt{Front} và \texttt{Back}, nếu quét ngang trực tiếp trên mặt nạ toàn thân tại vùng ngực hoặc eo, hai cánh tay đặt gần thân có thể nối liền vào đường quét và gây phồng số đo giả. Để xử lý, hệ thống tạo mặt nạ loại trừ cánh tay bằng cách xóa các đoạn thẳng dọc theo xương cánh tay trên và cẳng tay từ khung xương tư thế, bắt đầu từ mức $18\%$ dưới khớp vai để giữ nguyên đầu vai, đồng thời bảo vệ đa giác lõi thân co nhẹ $82\%$ theo phương ngang giữa bốn khớp vai và hông.
+
+Đặt $y_{\text{sh}}$ và $y_{\text{hip}}$ lần lượt là tung độ trung điểm hai vai và trung điểm hai hông. Chiều dài thân đo theo khoảng cách thẳng đứng quy đổi ra centimet. Các đường quét ngang tại mức ngực, eo và hông đặt lần lượt tại tỷ lệ dọc $0.32$, $0.68$ và $1.00$ tính từ vai xuống hông. Tại mỗi mức $k \in \{\text{chest}, \text{waist}, \text{hip}\}$, gọi $W_k^{(\text{front})}$, $W_k^{(\text{back})}$ là bề rộng thân đo từ góc trước và góc sau, còn $D_k^{(\text{side})}$ là bề dày đo từ góc nghiêng. Bề rộng hợp nhất được lấy trung bình giữa hai góc nhìn đối xứng $W_k = \frac{1}{2}\left(W_k^{(\text{front})} + W_k^{(\text{back})}\right)$, rồi đưa cùng $D_k^{(\text{side})}$ vào công thức elip Ramanujan~(\ref{eq:bg-ramanujan}) để tính chu vi ba vòng $V_1, V_2, V_3$. Bề rộng vai hiệu dụng dùng cho bước chọn cỡ áo lấy giá trị lớn hơn giữa vai trước và vai sau $W_{\text{sh}}^{\text{eff}} = \max\left(W_{\text{sh}}^{(\text{front})}, W_{\text{sh}}^{(\text{back})}\right)$ nhằm bảo đảm người có lưng rộng không bị gợi ý áo chật vai.
+
+\subsubsection{Fit Engine Scoring and Confidence Formulation}
+
+Với mỗi cỡ áo $c \in \{\text{XS}, \text{S}, \text{M}, \text{L}, \text{XL}\}$ trong bảng thông số, hệ thống tính tỷ lệ vừa vặn $r_z = G_{c,z} / B_z$ cho ba vùng $z \in \{\text{shoulder}, \text{chest}, \text{waist}\}$, trong đó $G_{c,z}$ là thông số áo và $B_z$ là số đo cơ thể tương ứng, cùng độ dư chiều dài $\Delta L = G_{c,\text{len}} - B_{\text{torso}}$. Mỗi vùng được phân vào bốn trạng thái gồm \texttt{Too Tight}, \texttt{Slim Fit}, \texttt{Regular Fit} và \texttt{Oversized} theo các ngưỡng tách biệt cho hồ sơ nam hoặc unisex và hồ sơ nữ trong tệp cấu hình.
+
+Hàm phạt tổng hợp cho từng cỡ $c$ ưu tiên tránh cỡ chật bằng trọng số phạt bất đối xứng $\lambda_{\text{tight}} = 2.5$:
+\begin{equation}
+    P(c) = \sum_{z \in \{\text{sh}, \text{ch}, \text{wa}\}} w_z \, \phi\left(r_z, r_z^*, \text{status}_z\right) + \phi_{\text{len}}(\Delta L),
+    \label{eq:fit-penalty}
+\end{equation}
+trong đó bộ trọng số $w_{\text{sh}} = 0.35$, $w_{\text{ch}} = 0.35$, $w_{\text{wa}} = 0.25$ và $r_z^*$ là trung điểm dải \texttt{Regular Fit}. Với sai lệch $e_z = |r_z - r_z^*|$, hàm phạt từng vùng $\phi$ nhận giá trị $\lambda_{\text{tight}}(1 + 4 e_z)$ khi ở trạng thái \texttt{Too Tight}, nhận $1.2 e_z$ khi ở trạng thái \texttt{Oversized} và nhận $e_z$ cho hai trạng thái \texttt{Slim Fit}, \texttt{Regular Fit}. Đối với chiều dài, đặt $e_{\text{len}} = |\Delta L - \Delta L^*| / 30$ với $\Delta L^*$ là trung điểm khoảng dài chuẩn, khi đó $\phi_{\text{len}}(\Delta L) = 0.20\,\lambda_{\text{tight}}(0.5 + e_{\text{len}})$ nếu áo quá ngắn và $0.10\,e_{\text{len}}$ trong các trường hợp còn lại. Cỡ gợi ý là cỡ đạt $P(c)$ nhỏ nhất. Về nhãn tổng thể của từng cỡ, hệ thống gắn \texttt{Too Tight} ngay khi bất kỳ vùng nào trong vai, ngực, eo bị chật; gắn \texttt{Oversized} hoặc \texttt{Slim Fit} khi có từ hai vùng trở lên trong ba vùng trên rơi vào trạng thái tương ứng; và gắn \texttt{Regular Fit} trong trường hợp còn lại. Riêng trạng thái quá ngắn ở chiều dài được ghi nhận vào danh sách vùng cảnh báo và cộng phạt trong $P(c)$ mà không ghi đè nhãn tổng thể của ba vòng thân.
+
+Độ tin cậy gợi ý cỡ áo được tính tường minh từ bốn nguồn bằng chứng thay vì đưa ra một con số cảm tính:
+\begin{equation}
+    \text{Conf} = \text{clip}\Big(100 \times \big(0.35\, c_{\text{calib}} + 0.35\, c_{\text{meas}} + 0.20\, c_{\text{margin}} + 0.10\, c_{\text{body}}\big),\; 15,\; 98\Big),
+    \label{eq:fit-conf}
+\end{equation}
+gồm độ tin cậy hiệu chuẩn $c_{\text{calib}}$, độ tin cậy đo cơ thể đa góc nhìn $c_{\text{meas}}$, độ phân tách biên phạt giữa cỡ tốt nhất và cỡ đứng thứ hai $c_{\text{margin}}$, cùng hệ số đầy đủ toàn thân trên cả ba góc chụp $c_{\text{body}}$.
 
 \subsubsection{Auto-Stretch Baseline vs. True-Scale Warping}
-% TODO: Hình thức hóa ma trận biến đổi đích giữa mode auto_stretch (ép khớp vai/hông) và mode true_scale (giữ đúng kích thước cm quy đổi ra pixel).
+
+Khác biệt bản chất giữa thử đồ kéo giãn truyền thống và thử đồ nhận thức kích cỡ nằm ở cách xác định kích thước mục tiêu của lưới điểm đích trên ảnh chính diện. Với một cỡ áo có vòng ngực phẳng bằng $G_{c,\text{chest}}/2$, vòng gấu bằng $G_{c,\text{waist}}/2$ và chiều dài $G_{c,\text{len}}$, kích thước đích tính theo điểm ảnh được hình thức hóa như sau:
+\begin{equation}
+    \left(W_{\text{dst}},\, L_{\text{dst}}\right) =
+    \begin{cases}
+        \left(\dfrac{G_{c,\text{chest}}}{2\, s_{\text{front}}},\; \dfrac{G_{c,\text{len}}}{s_{\text{front}}}\right), & \text{chế độ \texttt{true\_scale}}, \\[10pt]
+        \left(1.14 \cdot \dfrac{W_{\text{chest}}}{s_{\text{front}}},\; 1.24 \cdot H_{\text{torso,px}}^{(\text{front})}\right), & \text{chế độ \texttt{auto\_stretch}}.
+    \end{cases}
+    \label{eq:scale-modes}
+\end{equation}
+Từ công thức~(\ref{eq:scale-modes}) có thể thấy, ở chế độ \texttt{auto\_stretch}, kích thước hiển thị chỉ phụ thuộc vào thân người mặc và hoàn toàn độc lập với cỡ áo $c$. Trái lại, ở chế độ \texttt{true\_scale}, kích thước hiển thị tỷ lệ thuận trực tiếp với thông số vật lý của cỡ áo chia cho hệ số hiệu chuẩn $s_{\text{front}}$, sau đó toàn bộ điểm đích được xoay theo góc nghiêng đường vai thực tế của người đứng.
 
 % ===========================================================================
 \subsection{\textbf{System Architecture and Pipeline Design}}
 \label{sec:design}
-% TODO: Sơ đồ kiến trúc 7 mô-đun (pose, calibration, segmentation, fit_engine, warping, blending, eval) + bảng ánh xạ tới chương giáo trình CO3057.
+
+\subsubsection{System Architecture Overview}
+
+Hệ thống áp dụng kiến trúc hướng chủ thể trước, gọi là Subject-First Pipeline, nghĩa là luôn định vị khung xương và hình bóng người trước khi tìm vật tham chiếu quanh cổ tay. Thiết kế này loại bỏ hầu hết nhiễu hậu cảnh trong phòng như công tắc điện, mép tường hay máy tính xách tay vốn dễ gây nhận nhầm hình chữ nhật nếu quét toàn ảnh. Hình~\ref{fig:system-architecture} minh họa luồng xử lý tổng thể của kiến trúc chín khối chức năng.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.85cm and 0.85cm,
+    box/.style={rectangle, draw=black!75, fill=blue!6, rounded corners=3pt, minimum width=3.2cm, minimum height=1.0cm, align=center, font=\footnotesize},
+    guard/.style={diamond, draw=orange!80!black, fill=orange!10, aspect=2.3, align=center, font=\scriptsize, inner sep=2pt},
+    io/.style={rectangle, draw=teal!80!black, fill=teal!8, rounded corners=8pt, minimum width=3.4cm, minimum height=0.85cm, align=center, font=\footnotesize\bfseries},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75}
+]
+    \node[io] (input) {Đầu vào: Front, Side, Back\\+ Áo phẳng + Chiều cao tùy chọn};
+    \node[box, below=0.6cm of input] (prep) {\textbf{1. Tiền xử lý}\\Nạp RAM, xoay EXIF, resize};
+
+    \node[box, below left=0.85cm and 1.2cm of prep] (pose) {\textbf{2. Tư thế 3 góc}\\YOLOv8n-pose (17 khớp)};
+    \node[box, below=0.85cm of prep] (sil) {\textbf{3. Hình bóng 3 góc}\\YOLOv8n-seg / GrabCut + Hình thái};
+    \node[box, below right=0.85cm and 1.2cm of prep] (gseg) {\textbf{6. Tách nền áo}\\Lab+Otsu / GrabCut + 11 mốc};
+
+    \node[box, below=0.95cm of sil, xshift=-1.8cm] (calib) {\textbf{4. Hiệu chuẩn tỉ lệ}\\Wrist-ROI Lab Canny / Height / Hybrid};
+    \node[guard, right=1.1cm of calib] (guard) {Cổng chiều cao\\120--220 cm?};
+
+    \node[box, below=1.2cm of calib] (meas) {\textbf{5. Đo đa góc nhìn}\\Trừ cánh tay + Elip Ramanujan};
+    \node[box, right=1.35cm of meas] (fit) {\textbf{7. Fit Engine}\\Xếp hạng XS--XL + Độ tin cậy};
+
+    \node[box, below=0.95cm of meas, xshift=2.45cm] (warp) {\textbf{8. Biến dạng hình học}\\True-Scale / Auto-Stretch\\Affine / Homography / Delaunay};
+    \node[box, below=0.7cm of warp] (blend) {\textbf{9. Hòa trộn \& Ẩn danh}\\Direct / Feather / Pyramid / Poisson\\+ Reinhard Lab + Làm mờ mặt/thẻ};
+    \node[io, below=0.6cm of blend] (output) {Đầu ra: Ảnh thử áo ẩn danh, Bảng vừa vặn, metrics.json};
+
+    \draw[arr] (input) -- (prep);
+    \draw[arr] (prep) -| (pose);
+    \draw[arr] (prep) -- (sil);
+    \draw[arr] (prep) -| (gseg);
+    \draw[arr] (pose.south) |- (calib.west);
+    \draw[arr] (sil.south) -- ++(0,-0.4) -| (calib.north);
+    \draw[arr] (calib) -- (guard);
+    \draw[arr] (guard.south) -- ++(0,-0.28) -| node[pos=0.25, above, font=\scriptsize, fill=white, inner sep=1.5pt] {Hợp lệ / Hạ cấp \texttt{height\_fallback}} (meas.north);
+    \draw[arr] (pose.south) |- (meas.west);
+    \draw[arr] (meas) -- (fit);
+    \draw[arr] (fit.south) |- ([yshift=1.5mm]warp.east);
+    \draw[arr] (gseg.east) -- ++(0.35,0) |- ([yshift=-1.5mm]warp.east);
+    \draw[arr] (warp) -- (blend);
+    \draw[arr] (blend) -- (output);
+\end{tikzpicture}
+}
+\caption{Kiến trúc tổng thể theo hướng chủ thể trước của hệ thống thử áo cục bộ có nhận thức kích cỡ.}
+\label{fig:system-architecture}
+\end{figure}
+
+\subsubsection{Unified Data Contracts and End-to-End Orchestration}
+
+Toàn bộ trao đổi dữ liệu giữa các mô-đun được cố định qua các lớp dữ liệu bất biến về cấu trúc trong \path{src/contracts.py} gồm \texttt{PreprocessedImage}, \texttt{PoseResult}, \texttt{SilhouetteResult}, \texttt{CardDetection}, \texttt{CalibrationResult}, \texttt{BodyMeasurements}, \texttt{GarmentSegResult}, \texttt{FitAssessment}, \texttt{WarpResult}, \texttt{BlendResult} và đối tượng tổng hợp \texttt{PipelineResult}. Thiết kế hợp đồng dữ liệu này giúp từng mô-đun có thể kiểm thử độc lập trên ảnh tổng hợp và hỗ trợ ghi nhận thời gian thực thi chính xác theo từng công đoạn. Thuật toán~\ref{alg:pipeline} trình bày luồng điều phối tổng thể của \texttt{SizeAwareTryOnPipeline}.
+
+\begin{algorithm}[htbp]
+\caption{Quy trình thử áo cục bộ có nhận thức kích cỡ đa góc nhìn}
+\label{alg:pipeline}
+\begin{algorithmic}[1]
+\Require Ảnh $I_F, I_S, I_B$; ảnh áo phẳng $I_G$; mã bảng cỡ $g$; cỡ chọn $c$; chiều cao tùy chọn $H_{\text{user}}$; chế độ hiệu chuẩn, biến dạng, hòa trộn
+\Ensure Đối tượng \texttt{PipelineResult} chứa số đo, cỡ gợi ý, ảnh ghép và nhật ký độ trễ
+\State Nạp $I_F, I_S, I_B, I_G$ vào RAM, xoay EXIF và thu nhỏ về cạnh lớn nhất $\le 1280\text{~px}$ \Comment{Giữ $I_F^{\text{full}}$ cho dò thẻ}
+\ForAll{$v \in \{\text{front}, \text{side}, \text{back}\}$}
+    \State $P_v \gets \textsc{DetectPose}(I_v)$ \Comment{17 khớp COCO}
+    \State $M_v \gets \textsc{SegmentSilhouette}(I_v, P_v)$ \Comment{YOLO-seg / GrabCut + Morphology}
+\EndFor
+\State $K \gets \textsc{CalibrateMultiView}(I_F, I_F^{\text{full}}, P, M, H_{\text{user}})$ \Comment{Wrist-ROI + Guard $[120, 220]$~cm}
+\State $B \gets \textsc{MeasureMultiView}(P, M, K)$ \Comment{Trừ cánh tay + Elip Ramanujan}
+\State $G_{\text{seg}} \gets \textsc{SegmentGarment}(I_G)$ \Comment{Tách nền áo + 11 điểm mốc}
+\State $F \gets \textsc{EvaluateFit}(B, K, P, g, c)$ \Comment{Xếp hạng XS--XL + Confidence \%}
+\State $W \gets \textsc{WarpGarment}(I_F, P_F, K, B, G_{\text{seg}}, F.\text{spec})$ \Comment{True-Scale / Auto-Stretch}
+\State $R \gets \textsc{BlendGarment}(I_F, W)$ \Comment{Direct / Feather / Pyramid / Poisson + Lab CT}
+\State \Return \texttt{PipelineResult}$(P, M, K, B, G_{\text{seg}}, F, W, R, \text{timings})$
+\end{algorithmic}
+\end{algorithm}

@@ -1,0 +1,321 @@
+\section{Experiments and Results}
+\label{sec:experiments}
+
+\textit{This chapter describes the experimental setup on the collected real-world image dataset and presents quantitative and qualitative results executed locally on CPU. Section~\ref{sec:exp-setup} outlines the hardware environment, the self-collected three-view dataset with tape-measure ground truth, and two physical garments. Section~\ref{sec:exp-calib} evaluates calibration accuracy across all three modes alongside three fallback stress cases. Section~\ref{sec:exp-sil-cloth} compares the two silhouette backends and measures circumference drift across clothing looseness levels. Section~\ref{sec:exp-fit-warp} contrasts size transparency between \texttt{auto\_stretch} and \texttt{true\_scale} and evaluates three geometric warping algorithms. Section~\ref{sec:exp-blend-perf} analyzes six blending configurations using Seam Energy and profiles per-stage CPU latency. Finally, Section~\ref{sec:exp-limitations} examines representative failure cases and practical constraints.}
+
+% ===========================================================================
+\subsection{\textbf{Experimental Setup}}
+\label{sec:exp-setup}
+
+\subsubsection{Execution Environment}
+
+All experiments ran completely offline on a single Windows~11 laptop equipped with an Intel x86-64 processor offering 20 logical threads and no GPU acceleration. The software environment consists of Python~3.13.2, OpenCV~4.12.0, NumPy~2.2.6, SciPy~1.17.1, PyTorch~2.15.0+cpu, and Ultralytics~8.4.253. Every quantitative table and anonymized figure in this chapter is generated reproducibly by executing \texttt{python scripts/run\_experiments.py}, which writes consolidated metrics to \path{outputs/phase2_experiments/summary_all.json} in $100.49\text{~seconds}$ end-to-end.
+
+\subsubsection{Real Dataset and Ground Truth}
+
+Experimental imagery was captured indoors inside an ordinary room with natural household clutter, without green screens or studio lighting. The dataset comprises 9 three-view capture sets (\texttt{Front}, \texttt{Side}, \texttt{Back}, totaling 27 user images) across 2 male subjects measured physically with a tailor's tape, together with 2 flat-lay garment photographs in sizes \texttt{M} and \texttt{XL} and physical measurements for sizes \texttt{S}, \texttt{M}, and \texttt{XL} stored in \texttt{tshirt\_measured\_real}. Table~\ref{tab:dataset-gt} records all ground-truth measurements. Figure~\ref{fig:exp-diagnostics} and Figure~\ref{fig:exp-garment-seg} illustrate anonymized three-view diagnostics and flat-lay segmentation of the size~\texttt{M} garment.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Physical tape-measure ground truth for the 2 subjects and 3 garment sizes in \texttt{tshirt\_measured\_real} (units: cm).}
+\label{tab:dataset-gt}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.0cm} >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X >{\centering\arraybackslash}X @{}}
+\toprule
+\textbf{Subject / Garment} & \textbf{Height} & \textbf{Front Sh.} & \textbf{Back Sh.} & \textbf{Chest $V_1$} & \textbf{Waist $V_2$} & \textbf{Hip $V_3$} & \textbf{Torso / Length} \\
+\midrule
+Subject 1 (\texttt{Toi}) & 170.0 & 50.0 & 53.0 & 91.0 & 75.0 & 90.0 & 45.0 \\
+Subject 2 (\texttt{Em trai}) & 178.0 & 42.0 & 44.0 & 85.0 & 76.0 & 91.0 & 47.0 \\
+\midrule
+Real T-shirt Size \texttt{S} & -- & 43.0 & -- & 102.0 & 102.0 & -- & 59.0 \\
+Real T-shirt Size \texttt{M} & -- & 47.0 & -- & 108.0 & 108.0 & -- & 66.0 \\
+Real T-shirt Size \texttt{XL} & -- & 55.0 & -- & 128.0 & 128.0 & -- & 72.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The 9 three-view sets are divided into 6 primary sets assessing accuracy and clothing looseness across \texttt{base} fitted sportswear, \texttt{fitted} regular T-shirts, and \texttt{baggy} loose T-shirts for both subjects, plus 3 adversarial stress sets on Subject~2 covering \texttt{emtrai\_card\_occluded} with fingers covering the card edge, \texttt{emtrai\_card\_nonstd\_pose} with an off-standard raised posture, and \texttt{emtrai\_no\_card} without a reference card.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_multiview_diagnostics_toi.png}
+    \caption{Three-view diagnostics for \texttt{Front}, \texttt{Side}, and \texttt{Back} on Subject~1 under \texttt{toi\_base}, showing the 17-keypoint skeleton, silhouette contour, ID-1 card frame, and $V_1, V_2, V_3$ scanlines. Facial features and card interior details are blurred automatically.}
+    \label{fig:exp-diagnostics}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{exp_garment_segmentation.png}
+    \caption{Flat-lay garment segmentation on the real size~\texttt{M} T-shirt showing the input photograph, raw thresholded mask, and refined mask overlaid with 5 primary anchors: collar, left and right chest edges, and left and right hem corners.}
+    \label{fig:exp-garment-seg}
+\end{figure}
+
+% ===========================================================================
+\subsection{\textbf{Calibration Accuracy and Fallback Stress Tests}}
+\label{sec:exp-calib}
+
+Experiment~1 evaluates measurement error across all 7 body dimensions for the \texttt{atm\_card}, \texttt{height}, and \texttt{hybrid} calibration modes on both baseline subjects, and tests safety guards on the three stress cases. Results are summarized in Table~\ref{tab:exp1-calib} and plotted in Figure~\ref{fig:exp-calib-mae}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~1 results: Calibration and body measurement errors across 2 baseline subjects and 3 stress tests, where \texttt{height\_fb} denotes \texttt{height\_fallback} and $\downarrow$ indicates lower is better.}
+\label{tab:exp1-calib}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{1.95cm} >{\ttfamily\raggedright\arraybackslash}p{1.45cm} >{\ttfamily\raggedright\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{0.95cm} >{\centering\arraybackslash}p{0.88cm} >{\centering\arraybackslash}p{0.88cm} >{\centering\arraybackslash}p{0.88cm} >{\centering\arraybackslash}p{0.95cm} >{\centering\arraybackslash}p{0.95cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Case} & \normalfont\textbf{Req.} & \normalfont\textbf{Effective} & \textbf{Height (cm)} & \textbf{$V_1$ (cm)} & \textbf{$V_2$ (cm)} & \textbf{$V_3$ (cm)} & \textbf{MAE $\downarrow$ (cm)} & \textbf{Rel.\% $\downarrow$} & \textbf{Rec. / Conf} \\
+\midrule
+\texttt{toi\_base} & atm\_card & atm\_card & 177.31 & 94.61 & 81.95 & 96.06 & 6.21 & 8.89\% & M / 87.3\% \\
+\texttt{toi\_base} & height & height & 170.00 & 90.71 & 78.57 & 92.10 & 3.97 & 7.07\% & S / 86.2\% \\
+\texttt{toi\_base} & hybrid & hybrid & 174.39 & 93.05 & 80.60 & 94.48 & 5.24 & 8.03\% & M / 93.0\% \\
+\midrule
+\texttt{emtrai\_base} & atm\_card & atm\_card & 170.80 & 76.73 & 83.61 & 97.00 & 5.51 & 7.48\% & S / 90.3\% \\
+\texttt{emtrai\_base} & height & height & 178.00 & 79.97 & 87.13 & 101.09 & 4.90 & 7.12\% & S / 87.3\% \\
+\texttt{emtrai\_base} & hybrid & hybrid & 173.68 & 78.03 & 85.02 & 98.64 & 5.25 & 7.29\% & S / 91.1\% \\
+\midrule
+\texttt{card\_occluded} & hybrid & height\_fb & 178.00 & 88.49 & 105.20 & 112.52 & 8.69 & 11.54\% & M / 83.0\% \\
+\texttt{nonstd\_pose} & hybrid & height\_fb & 178.00 & 101.64 & 105.88 & 111.83 & 10.69 & 14.02\% & M / 80.8\% \\
+\texttt{no\_card} & hybrid & height\_fb & 178.00 & 89.36 & 108.51 & 117.94 & 9.91 & 12.83\% & XL / 84.7\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_calibration_mae.png}
+    \caption{Comparison of Mean Absolute Error in centimeters on the left and Mean Relative Error in percent on the right across \texttt{atm\_card}, \texttt{height}, and \texttt{hybrid} calibration modes on both baseline subjects.}
+    \label{fig:exp-calib-mae}
+\end{figure}
+
+Three observations follow from Table~\ref{tab:exp1-calib}. First, on the two baseline subjects, \texttt{height} mode achieves the lowest MAE at $3.97\text{~cm}$ and $4.90\text{~cm}$ because height error is zero by construction. Meanwhile, \texttt{atm\_card} estimates stature with zero height input at $4.30\%$ error on Subject~1, yielding $177.31\text{~cm}$ versus $170.0\text{~cm}$, and $4.05\%$ error on Subject~2, yielding $170.80\text{~cm}$ versus $178.0\text{~cm}$. Fusing both cues in \texttt{hybrid} mode keeps inter-mode discrepancy at $4.30\%$ and $4.05\%$, holds MAE near $5.24\text{~cm}$ and $5.25\text{~cm}$, and raises recommendation confidence to $93.0\%$ and $91.1\%$. The size transition on Subject~1 warrants candid scrutiny: under \texttt{height} mode, estimated shoulder width is $42.87\text{~cm}$, producing a size~\texttt{S} shoulder ratio of $43.0 / 42.87 = 1.003 \ge 0.98$ that classifies size~\texttt{S} as \texttt{Slim Fit} and selects \texttt{S}; under \texttt{hybrid} mode, a $+2.58\%$ positive scale shift raises estimated shoulder width to $43.98\text{~cm}$, pushing the size~\texttt{S} ratio to $0.978 < 0.98$, triggering a \texttt{Too Tight} penalty, and shifting the recommendation to \texttt{M}, which matches the fitted garment worn in \texttt{toi\_fitted}. This sensitivity highlights how tightly recommendations depend on the $0.98$ threshold when 2D projected shoulders replace contoured tape measurements.
+
+Second, inspecting individual metrics under \texttt{hybrid} mode shows high accuracy on torso length, with absolute errors of $0.79\text{~cm}$ on Subject~1 and $0.68\text{~cm}$ on Subject~2. Circumferences $V_1, V_2, V_3$ on Subject~1 deviate by $2.05\text{~cm}$, $5.60\text{~cm}$, and $4.48\text{~cm}$. The largest contributor to Subject~1's MAE is shoulder width, measured at $43.98\text{~cm}$ front versus $50.0\text{~cm}$ tape and $39.68\text{~cm}$ back versus $53.0\text{~cm}$ tape, where the evaluation function compares effective shoulder $\max(\text{front}, \text{back})$ against front tape ground truth. Physically, a flexible tailor's tape curves over deltoid and upper-back curvature, whereas a 2D photograph records only the straight-line horizontal projection. Because of this measurement-convention difference, feeding the raw $50.0\text{~cm}$ tape shoulder directly into a flat-lay chart whose size~\texttt{M} shoulder is $47.0\text{~cm}$ would erroneously mark size~\texttt{M} as tight and jump to \texttt{XL}.
+
+Third, on all three stress sets, both \texttt{atm\_card} and \texttt{hybrid} requests degrade cleanly to \texttt{height\_fallback} instead of crashing or emitting corrupted scales. In \texttt{emtrai\_card\_occluded}, fingers covering the card edge shrink the detected quadrilateral and imply an unrealistic height of $296.5\text{~cm}$, which the $[120, 220]\text{~cm}$ sanity gate immediately rejects. Elevated MAEs of $8.69\text{~cm}$ to $10.69\text{~cm}$ across all three stress sets arise primarily because Subject~2 wore a regular T-shirt during those captures, inflating waist $V_2$ by $29.20\text{~cm}$ to $32.51\text{~cm}$. Both \texttt{card\_occluded} and \texttt{nonstd\_pose} also exhibit a $14.1\%$ side-view camera distance shift compensated via $H_{\text{cm}}$, while \texttt{nonstd\_pose} adds a $16.5\%$ front-to-back width mismatch that raises chest $V_1$ to $101.64\text{~cm}$ and produces the peak MAE of $10.69\text{~cm}$. In \texttt{emtrai\_no\_card}, no distance or pose mismatch occurs, yet waist $V_2$ reaches $108.51\text{~cm}$, narrowly exceeding the $108.0\text{~cm}$ waist limit of size~\texttt{M} and jumping directly to \texttt{XL} because \texttt{tshirt\_measured\_real} omits size~\texttt{L}.
+
+% ===========================================================================
+\subsection{\textbf{Silhouette Backend and Clothing Sensitivity}}
+\label{sec:exp-sil-cloth}
+
+Experiment~2 separates into two controlled comparisons: benchmarking \texttt{YOLOv8n-seg} against classical \texttt{GrabCut} under identical \texttt{height} calibration, and quantifying how clothing looseness during capture shifts $V_1, V_2, V_3$ under \texttt{hybrid} mode. Table~\ref{tab:exp2-sil} and Table~\ref{tab:exp2-cloth} report the measurements alongside Figure~\ref{fig:exp-clothing}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~2a results: Comparison of \texttt{YOLOv8n-seg} and \texttt{GrabCut} silhouette backends across three views. IoU measures \texttt{GrabCut} overlap relative to \texttt{YOLOv8n-seg} as a pseudo-reference rather than manual pixel-level ground truth.}
+\label{tab:exp2-sil}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.2cm} >{\ttfamily\raggedright\arraybackslash}p{1.6cm} >{\centering\arraybackslash}p{1.55cm} >{\centering\arraybackslash}p{1.55cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Subject} & \normalfont\textbf{Backend} & \textbf{Front IoU vs.~YOLO $\uparrow$} & \textbf{3-View Mean IoU $\uparrow$} & \textbf{MAE $\downarrow$ (cm)} & \textbf{3-View Time $\downarrow$ (ms)} & \textbf{Rec. Size} \\
+\midrule
+Subject 1 & yolo\_seg & 1.000 (ref) & 1.000 (ref) & 3.97 & 230.33 & S \\
+Subject 1 & grabcut & 0.867 & 0.871 & 3.92 & 19\,608.12 & S \\
+\midrule
+Subject 2 & yolo\_seg & 1.000 (ref) & 1.000 (ref) & 4.90 & 251.53 & S \\
+Subject 2 & grabcut & 0.699 & 0.834 & 8.16 & 22\,055.56 & XL \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+On Subject~1, where room background colors contrast reasonably with skin tone, \texttt{GrabCut} achieves a 3-view mean IoU of $0.871$ relative to \texttt{YOLOv8n-seg} and a marginally lower MAE of $3.92\text{~cm}$ versus $3.97\text{~cm}$ because \texttt{GrabCut} trims waist and hip boundaries slightly inward ($V_2 = 73.25\text{~cm}$, $V_3 = 87.62\text{~cm}$), coincidentally offsetting positive bias in \texttt{YOLOv8n-seg}. However, three-view execution takes $19\,608.12\text{~ms}$, roughly $85\times$ slower than \texttt{YOLOv8n-seg} at $230.33\text{~ms}$. On Subject~2, where room surfaces resemble clothing tones, \texttt{GrabCut}'s front-view IoU drops to $0.699$ due to background leakage around the hips, inflating MAE from $4.90\text{~cm}$ to $8.16\text{~cm}$, raising hip circumference from $101.09\text{~cm}$ to $111.36\text{~cm}$, and misclassifying the recommended size from \texttt{S} to \texttt{XL} while requiring $22\,055.56\text{~ms}$, nearly $88\times$ slower than \texttt{YOLOv8n-seg}.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~2b results: Effect of capture attire (\texttt{Base}, \texttt{Fitted}, \texttt{Baggy}) on circumference drift and recommended size when requesting \texttt{hybrid} mode; Subject~2's \texttt{Baggy} case fell back automatically to \texttt{height\_fallback} after missing the card.}
+\label{tab:exp2-cloth}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{1.2cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.45cm} >{\centering\arraybackslash}p{1.3cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\textbf{Subject} & \textbf{Attire} & \textbf{$V_1$ Drift (cm)} & \textbf{$V_2$ Drift (cm)} & \textbf{$V_3$ Drift (cm)} & \textbf{MAE $\downarrow$ (cm)} & \textbf{Rec. / Conf} \\
+\midrule
+Subject 1 & Base & $+2.05$ & $+5.60$ & $+4.48$ & 5.24 & M / 93.0\% \\
+Subject 1 & Fitted & $+3.80$ & $+22.37$ & $+14.61$ & 8.50 & M / 93.1\% \\
+Subject 1 & Baggy & $+13.82$ & $+36.04$ & $+24.44$ & 13.08 & XL / 94.8\% \\
+\midrule
+Subject 2 & Base & $-6.97$ & $+9.02$ & $+7.64$ & 5.25 & S / 91.1\% \\
+Subject 2 & Fitted & $+0.92$ & $+22.27$ & $+15.61$ & 7.11 & M / 87.2\% \\
+Subject 2 & Baggy & $+6.34$ & $+38.39$ & $+32.57$ & 11.93 & XL / 85.1\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_clothing_sensitivity.png}
+    \caption{Inflation of $V_1, V_2, V_3$ circumferences and overall MAE as capture attire changes from fitted baseline sportswear (\texttt{Base}) to a regular T-shirt (\texttt{Fitted}) and a loose shirt (\texttt{Baggy}).}
+    \label{fig:exp-clothing}
+\end{figure}
+
+Table~\ref{tab:exp2-cloth} quantifies a fundamental physical boundary shared by all 2D silhouette anthropometry pipelines: wearing a \texttt{Baggy} T-shirt creates loose fabric drape across the midriff and hips that inflates waist $V_2$ by $+36.04\text{~cm}$ on Subject~1, from $75.0\text{~cm}$ to $111.04\text{~cm}$, and by $+38.39\text{~cm}$ on Subject~2, from $76.0\text{~cm}$ to $114.39\text{~cm}$, more than doubling MAE to $13.08\text{~cm}$ and $11.93\text{~cm}$ and pushing both recommendations to \texttt{XL}. Even under a \texttt{Fitted} regular T-shirt, excess waist fabric expands $V_2$ by over $22\text{~cm}$. Notably, Subject~1's confidence remains $94.8\%$ on the \texttt{Baggy} set because the confidence score evaluates silhouette and calibration cleanliness rather than detecting loose garments. These numbers confirm empirically that form-fitting capture attire is a strict prerequisite.
+
+% ===========================================================================
+\subsection{\textbf{Fit Transparency and Geometric Warping}}
+\label{sec:exp-fit-warp}
+
+Experiment~3 directly tests the second objective through two evaluations: comparing an \texttt{Auto-Stretch} baseline grid against \texttt{True-Scale} rendering across sizes \texttt{S}, \texttt{M}, and \texttt{XL} on Subject~1, and isolating \texttt{affine}, \texttt{homography}, and \texttt{delaunay} warping under identical \texttt{true\_scale} sizing. Table~\ref{tab:exp3-grid} and Figure~\ref{fig:exp-grid} report the size-transparency comparison.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~3a results: Rendered garment dimensions (px) comparing the \texttt{auto\_stretch} with \texttt{affine} baseline against \texttt{true\_scale} with \texttt{delaunay} on Subject~1 across sizes \texttt{S}, \texttt{M}, and \texttt{XL}.}
+\label{tab:exp3-grid}
+\begin{tabularx}{\textwidth}{@{} >{\centering\arraybackslash}p{1.2cm} >{\ttfamily\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{1.95cm} >{\centering\arraybackslash}p{1.75cm} >{\centering\arraybackslash}p{1.75cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Size} & \normalfont\textbf{Mode / Warp} & \textbf{Fit Label} & \textbf{Target W (px)} & \textbf{Target H (px)} & \textbf{Mask Area (px)} \\
+\midrule
+S & auto\_stretch / affine & Too Tight & 208.1 & 299.6 & 56\,454 \\
+M & auto\_stretch / affine & Regular Fit & 208.1 & 299.6 & 56\,454 \\
+XL & auto\_stretch / affine & Oversized & 208.1 & 299.6 & 53\,717 \\
+\midrule
+S & true\_scale / delaunay & Too Tight & 269.1 & 311.3 & 78\,766 \\
+M & true\_scale / delaunay & Regular Fit & 284.9 & 348.2 & 93\,562 \\
+XL & true\_scale / delaunay & Oversized & 337.6 & 379.8 & 117\,581 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_autostretch_vs_truescale_grid.png}
+    \caption{A $2 \times 4$ visual comparison on Subject~1: columns~1--3 display sizes \texttt{S}, \texttt{M}, and \texttt{XL} contrasting the size-invariant top row (\texttt{Auto-Stretch} with \texttt{affine}) against the monotonically growing bottom row (\texttt{True-Scale} with \texttt{delaunay}); column~4 shows real reference photographs of Subject~1 wearing the physical size~\texttt{M} fitted shirt and size~\texttt{XL} baggy shirt.}
+    \label{fig:exp-grid}
+\end{figure}
+
+Table~\ref{tab:exp3-grid} confirms that under \texttt{auto\_stretch} with \texttt{affine}, all three garment sizes collapse onto the identical target box of $208.1 \times 299.6\text{~px}$. The slight $4.8\%$ drop in rendered mask area at size~\texttt{XL}, from $56\,454\text{~px}$ to $53\,717\text{~px}$, occurs because sizes \texttt{S} and \texttt{M} render the flat-lay \texttt{shirt\_M\_blue.jpg} whereas size~\texttt{XL} switches to \texttt{shirt\_XL\_navy.jpg}, which has a different neckline and sleeve geometry. Furthermore, the $208.1\text{~px}$ width in \texttt{auto\_stretch} appears narrower than size~\texttt{S} under \texttt{true\_scale} ($269.1\text{~px}$) because \texttt{auto\_stretch} multiplies the subject's flat chest silhouette width by $1.14$, roughly $39.4\text{~cm}$, which is smaller than the $51.0\text{~cm}$ half-chest width of a flat-lay size~\texttt{S} shirt. Conversely, under \texttt{true\_scale} with \texttt{delaunay}, target width increases monotonically from $269.1\text{~px}$ for \texttt{S} to $284.9\text{~px}$ for \texttt{M} and $337.6\text{~px}$ for \texttt{XL}, accompanied by target height growing from $311.3\text{~px}$ to $379.8\text{~px}$ and mask area expanding from $78\,766\text{~px}$ to $117\,581\text{~px}$. Because Experiment~3a compares two end-to-end configurations differing in both scaling policy and warping algorithm, Experiment~3b isolates the three warpers directly under identical \texttt{true\_scale} parameters. Comparing Figure~\ref{fig:exp-grid} against the real reference photos on the right confirms that size~\texttt{S} rides high near the waist in line with \texttt{Too Tight}, size~\texttt{M} balances shoulder and hem proportions close to the physical \texttt{M} reference, and size~\texttt{XL} drapes past the shoulders and hips matching the physical \texttt{XL} reference.
+
+Next, Table~\ref{tab:exp3-warp} and Figure~\ref{fig:exp-warp} compare the three geometric warpers on size~\texttt{M} under identical \texttt{true\_scale} sizing and \texttt{feathering} compositing.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~3b results: Controlled comparison of three geometric warping algorithms (\texttt{true\_scale}, size~\texttt{M}, \texttt{feathering} blend).}
+\label{tab:exp3-warp}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{2.0cm} >{\ttfamily\raggedright\arraybackslash}p{1.9cm} >{\centering\arraybackslash}p{1.4cm} >{\centering\arraybackslash}p{1.7cm} >{\centering\arraybackslash}p{1.7cm} >{\centering\arraybackslash}p{1.5cm} >{\centering\arraybackslash}X @{}}
+\toprule
+\normalfont\textbf{Subject} & \normalfont\textbf{Algorithm} & \textbf{Anchors} & \textbf{Align Err. $\downarrow$ (px)} & \textbf{Time $\downarrow$ (ms)} & \textbf{Area (px)} & \textbf{Seam Energy $\downarrow$} \\
+\midrule
+Subject 1 & affine & 3 & 0.00 & 14.50 & 89\,825 & 221.13 \\
+Subject 1 & homography & 4 & 0.00 & 23.96 & 87\,676 & 212.85 \\
+Subject 1 & delaunay & 14 & 0.00 & 41.88 & 93\,562 & 215.07 \\
+\midrule
+Subject 2 & affine & 3 & 0.00 & 34.34 & 96\,398 & 210.74 \\
+Subject 2 & homography & 4 & 0.00 & 62.82 & 94\,081 & 208.63 \\
+Subject 2 & delaunay & 14 & 0.00 & 53.27 & 100\,397 & 218.52 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_warping_comparison.png}
+    \caption{Visual comparison of \texttt{Affine}, \texttt{Homography}, and 14-vertex \texttt{Delaunay} piecewise affine warping on Subject~1 at size~\texttt{M}.}
+    \label{fig:exp-warp}
+\end{figure}
+
+All three warpers yield $0.00\text{~px}$ anchor interpolation error on their respective control points, verifying numerical exactness of each transform for its own degrees of freedom rather than out-of-mesh landmark error. On Subject~1, \texttt{affine} is fastest at $14.50\text{~ms}$, followed by \texttt{homography} at $23.96\text{~ms}$ and \texttt{delaunay} at $41.88\text{~ms}$; single-run CPU scheduling jitter on Subject~2 places \texttt{homography} at $62.82\text{~ms}$ above \texttt{delaunay} at $53.27\text{~ms}$. Geometrically, \texttt{delaunay} enables localized width and length control across shoulders, chest, waist, and hem rather than enforcing a rigid global mapping.
+
+% ===========================================================================
+\subsection{\textbf{Blending Quality and CPU Runtime Benchmark}}
+\label{sec:exp-blend-perf}
+
+\subsubsection{Blending Methods and Reinhard Color Transfer}
+
+Experiment~4 evaluates six blending configurations on identical size~\texttt{M} \texttt{delaunay}-warped inputs for both subjects. Table~\ref{tab:exp4-blend} reports quantitative metrics for all six variants, and Figure~\ref{fig:exp-blend} presents cropped torso comparisons of five representative configurations.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~4 results: Comparison of \texttt{Seam Energy} and execution time across 6 blending configurations on Subject~1 (\texttt{S1}) and Subject~2 (\texttt{S2}).}
+\label{tab:exp4-blend}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.0cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\centering\arraybackslash}p{1.65cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Blending Config} & \textbf{Seam S1 $\downarrow$} & \textbf{Time S1 $\downarrow$ (ms)} & \textbf{Seam S2 $\downarrow$} & \textbf{Time S2 $\downarrow$ (ms)} & \textbf{Visual Assessment} \\
+\midrule
+Direct Paste & 279.77 & 172.23 & 284.91 & 194.03 & Hard cut boundary, visible paste step \\
+Feathering & 215.07 & 164.55 & 218.52 & 180.08 & Soft edge, best garment color fidelity \\
+Feather + Reinhard CT & 133.38 & 407.06 & 139.19 & 440.55 & Smoother edge, blue shirt shifts slightly purple \\
+Laplacian Pyramid & 54.62 & 412.81 & 59.63 & 506.19 & Very smooth edge, faint blue halo around arms \\
+Poisson Clone & 49.61 & 256.76 & 52.21 & 286.05 & Low seam score but severe skin-color bleeding \\
+Pyramid + Reinhard CT & 45.97 & 755.22 & 50.36 & 693.30 & Lowest seam score, slowest, desaturated dye \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{exp_blending_comparison.png}
+    \caption{Cropped torso comparison of five representative blending configurations on Subject~1 at size~\texttt{M}; the sixth variant, \texttt{Pyramid + Reinhard CT}, is reported quantitatively in Table~\ref{tab:exp4-blend}. \texttt{Poisson} and \texttt{Pyramid} sharply reduce Seam Energy but introduce skin bleed and edge halos, whereas \texttt{Feathering} best preserves true fabric color.}
+    \label{fig:exp-blend}
+\end{figure}
+
+Comparing numerical metrics against visual inspection yields two findings. First, judged strictly by \texttt{Seam Energy}, \texttt{Poisson Clone} at $49.61$ and $52.21$, \texttt{Laplacian Pyramid} at $54.62$ and $59.63$, and \texttt{Pyramid + Reinhard CT} at $45.97$ and $50.36$ reduce boundary gradient energy by $79\%$ to $84\%$ relative to \texttt{Direct Paste} at $279.77$ and $284.91$. Visual inspection in Figure~\ref{fig:exp-blend}, however, shows that \texttt{Poisson Clone} suffers severe color bleeding from bare skin and background curtains into the blue shirt because Dirichlet boundary conditions force interior intensities toward surrounding boundary tones. Similarly, \texttt{Laplacian Pyramid} introduces a faint blue halo around the arms at coarse frequency bands while requiring over $412\text{~ms}$, and \texttt{Feather + Reinhard CT} shifts the blue garment slightly toward purple because its dilated reference region \texttt{bg\_region} samples bare torso skin beneath the shirt mask, pulling chromaticity toward warmer tones. Second, \texttt{Direct Paste} takes $172.23\text{~ms}$, marginally slower than \texttt{Feathering} at $164.55\text{~ms}$ in a single run, because \texttt{blend\_garment}'s primary overhead lies in full-frame $1280\text{~px}$ \texttt{float32} conversion and the integrated \texttt{compute\_seam\_energy} calculation. Balancing speed and true product color fidelity makes \texttt{Feathering} the most suitable default for virtual try-on.
+
+\subsubsection{CPU Runtime Breakdown and FPS Estimation}
+
+Experiment~5 profiles mean stage latencies over 3 warm runs on Subject~1 using \texttt{hybrid}, \texttt{yolo\_seg}, \texttt{delaunay}, and \texttt{feathering} to locate CPU bottlenecks. Table~\ref{tab:exp5-latency} and Figure~\ref{fig:exp-latency} summarize latency across three-view onboarding and single-view front try-on scenarios.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\setstretch{1.1}
+\caption{Experiment~5 results: Per-stage CPU runtime breakdown (mean $\pm$ standard deviation over 3 warm runs on \texttt{toi\_base}).}
+\label{tab:exp5-latency}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{4.3cm} >{\centering\arraybackslash}p{2.3cm} >{\centering\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\textbf{Stage / Scenario} & \textbf{Latency (ms)} & \textbf{Share} & \textbf{Performance Note} \\
+\midrule
+Preprocessing 4 images (\texttt{preprocessing}) & $640.22 \pm 55.99$ & 35.2\% & High-resolution JPEG decoding and resize \\
+3-view silhouettes (\texttt{silhouette\_3views}) & $447.67 \pm 12.68$ & 24.6\% & 3 \texttt{YOLOv8n-seg} CPU passes + morphology \\
+3-view poses (\texttt{pose\_3views}) & $269.51 \pm 33.21$ & 14.8\% & 3 \texttt{YOLOv8n-pose} CPU inferences \\
+Blending (\texttt{blending}, \texttt{feathering}) & $213.33 \pm 8.15$ & 11.7\% & Alpha feathering and $1280\text{~px}$ composite \\
+Garment seg. (\texttt{garment\_segmentation}) & $134.02 \pm 5.85$ & 7.4\% & Executed once per new flat-lay garment \\
+Calibration (\texttt{calibration}) & $58.56 \pm 0.23$ & 3.2\% & Full-res Wrist-ROI Lab Canny detection \\
+Warping (\texttt{warping}, \texttt{delaunay}) & $40.81 \pm 7.08$ & 2.2\% & 14-vertex triangle-by-triangle inverse warp \\
+Measurement (\texttt{measurement}) & $12.46 \pm 0.92$ & 0.7\% & Arm subtraction + scanlines + Ramanujan \\
+Fit scoring (\texttt{fit\_engine}) & $0.23 \pm 0.03$ & $<0.1\%$ & Instantaneous XS--XL scoring \\
+\midrule
+\textbf{Total 3-View Onboarding} & \textbf{1\,816.81} & \textbf{100.0\%} & \textbf{Equivalent to $0.55\text{~FPS}$ (one-time)} \\
+\textbf{Single-View Front Try-On (Feathering)} & \textbf{296.60} & -- & \textbf{$3.37\text{~FPS}$ (Pose $90.9$ + Warp $36.6$ + Blend $169.1$)} \\
+\textbf{Single-View Front Try-On (Pyramid)} & \textbf{580.08} & -- & \textbf{$1.72\text{~FPS}$ (Pyramid Blend $452.6\text{~ms}$)} \\
+\textbf{Interactive Size Switch S/M/XL} & \textbf{205.69} & -- & \textbf{$4.86\text{~FPS}$ (Warp + Blend only)} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.96\textwidth]{exp_latency_breakdown.png}
+    \caption{Per-stage CPU runtime breakdown and throughput comparison in FPS across three-view onboarding, single-view front try-on, and interactive size switching.}
+    \label{fig:exp-latency}
+\end{figure}
+
+Full three-view onboarding completes in $1.82\text{~seconds}$, which is practical for one-time static-image profiling. Once body measurements and the segmented garment are cached, single-view front try-on with \texttt{delaunay} and \texttt{feathering} runs in $296.60\text{~ms}$, or $3.37\text{~FPS}$, while switching garment sizes \texttt{S}/\texttt{M}/\texttt{XL} on the same frame runs in $205.69\text{~ms}$, or $4.86\text{~FPS}$. Although $3.37\text{~FPS}$ in pure Python on CPU remains below smooth webcam frame rates of $15\text{~FPS}$ or higher, profiling pinpoints the two dominant bottlenecks for future optimization: \texttt{YOLOv8n-pose} inference at $90.91\text{~ms}$ and full-frame $1280\text{~px}$ blending at $169.14\text{~ms}$.
+
+% ===========================================================================
+\subsection{\textbf{Failure Cases and Limitations}}
+\label{sec:exp-limitations}
+
+To establish the practical boundaries of the prototype transparently, Figure~\ref{fig:exp-failures} compiles four concrete failure cases observed during evaluation on the real dataset.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.92\textwidth,height=0.78\textheight,keepaspectratio]{exp_failure_cases.png}
+    \caption{Four observed failure cases on real captures: (a) finger-occluded card yielding an implied height of $296.5\text{~cm}$ and triggering safe \texttt{height\_fallback}; (b) non-standard raised-hand posture missing the card and causing a $16.5\%$ Front/Back width discrepancy; (c) baggy shirt inflating waist circumference by $+36.04\text{~cm}$; (d) \texttt{GrabCut} floor-tile leakage on \texttt{toi\_base} shown in red relative to the green \texttt{YOLOv8n-seg} contour, yielding a Front IoU of $0.87$.}
+    \label{fig:exp-failures}
+\end{figure}
+
+Synthesizing all five experiments exposes five primary limitations on the current dataset:
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Small real-world dataset and privacy collection barriers:} Requiring full-body three-view color photos holding a reference card alongside physical tape measurements raises direct personal privacy barriers when recruiting external volunteers. The real evaluation set therefore covers 9 capture sets from 2 male subjects and 2 T-shirts; although the female profile is configured and verified on synthetic data, it has not yet been validated on real female subjects.
+    \item \textbf{Clothing looseness sensitivity and 2D shoulder projection bias:} Baggy shirts inflate waist $V_2$ by $+36\text{--}38\text{~cm}$, pushing size predictions to \texttt{XL}. In addition, straight-line 2D shoulder projection consistently underestimates curved tailor's-tape measurements on broad-shouldered physiques, as seen at $43.98\text{~cm}$ versus $50.0\text{~cm}$ on Subject~1.
+    \item \textbf{Physical limits of handheld card calibration:} Partial finger occlusion, steep perspective tilt reducing apparent card aspect ratio to $1.413$ on Subject~1, or specular glare degrades Canny edge detection and forces fallback to \texttt{height\_fallback}.
+    \item \textbf{Limits of 2D flat-lay warping:} Planar warping cannot simulate 3D fabric tension folds, does not handle arm-over-torso occlusion when arms cross in front of the chest, and struggles with complex sleeve patterns under heavy deformation.
+    \item \textbf{Trade-off between boundary smoothness and color fidelity:} \texttt{Poisson Clone} and \texttt{Laplacian Pyramid} achieve low \texttt{Seam Energy} yet introduce skin bleeding or background halos indoors, requiring the system to favor \texttt{feathering}.
+\end{enumerate}

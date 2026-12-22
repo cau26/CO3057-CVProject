@@ -1,0 +1,42 @@
+\section{Introduction}
+\label{sec:intro}
+
+\textit{This chapter presents the motivation, problem formulation, objectives, and scope of the proposed size-aware local virtual try-on system. Section~\ref{sec:motivation} identifies the gap in size transparency and user privacy among current virtual try-on tools. Section~\ref{sec:problem} outlines three core technical limitations, establishes three concrete objectives, and delineates the boundary between the static-image prototype implemented in this project and future real-time extensions. Section~\ref{sec:structure} summarizes the organization of the six chapters and two appendices.}
+
+% ===========================================================================
+\subsection{\textbf{Motivation}}
+\label{sec:motivation}
+
+Online apparel retail continues to experience high return rates because shoppers cannot directly verify how a garment fits their body before purchasing. Buyers typically rely on manual tape measurements or rough height-and-weight charts provided by individual retailers. That approach frequently fails in practice, since two individuals with identical height and weight can differ substantially in shoulder breadth, chest girth, and waist circumference.
+
+To bridge this gap, Virtual Try-On (VTON) systems composite product photographs onto user portraits. Most widely deployed systems prioritize aesthetic appeal by automatically stretching the target garment to match the wearer's torso silhouette. Doing so discards physical sizing information: whether a buyer selects a small or an extra-large size of the same shirt, the rendered preview appears equally well-fitted. Without size transparency, shoppers cannot visually tell whether a selected size will be tight across the shoulders, too short at the waist, or excessively loose.
+
+Privacy presents a second major barrier to adoption. Many contemporary virtual try-on services require users to upload full-body photographs to remote cloud servers equipped with dedicated graphics accelerators. Transmitting and storing personal body photographs on external infrastructure introduces exposure risks for sensitive imagery. The need for a try-on solution that executes entirely on a local personal computer without uploading user photos, while preserving physical garment proportions, motivates this project.
+
+% ===========================================================================
+\subsection{\textbf{Problem Statement}}
+\label{sec:problem}
+
+Examination of online sizing workflows and existing try-on tools reveals three core technical issues to address:
+
+\begin{enumerate}[itemsep=2pt,topsep=3pt]
+    \item \textbf{Loss of physical size cues during automatic warping:} Conventional try-on workflows stretch the garment image to match the user's torso boundary rather than constraining it to real centimeter specifications of each garment size. Consequently, rendered previews fail to differentiate between small and large sizes and do not warn users about tight or short regions.
+    \item \textbf{Absence of pixel-to-centimeter scale calibration:} A single two-dimensional image does not encode camera-to-subject distance. Without a standardized physical reference object or reliable metric anchor, a system cannot estimate body dimensions in centimeters across multiple viewpoints or project physical garment measurements accurately into image pixel coordinates.
+    \item \textbf{Cloud dependency and privacy exposure:} Systems built around large generative image models generally depend on high-end graphics hardware or remote servers. By contrast, a consumer-oriented local tool must run lightly on a standard central processing unit, avoid persisting raw user photographs to disk, and automatically anonymize sensitive visual regions when exporting verification outputs.
+\end{enumerate}
+
+The overarching goal of this project is to build a local, size-aware virtual try-on system capable of multi-view body measurement, explainable size recommendation with confidence scoring, and true-scale garment preview. Three concrete objectives operationalize this goal:
+
+\textbf{Objective 1} is to establish metric scale calibration and multi-view body measurement from static photographs. The system must flexibly support scale calibration using an internationally standardized physical reference object such as a bank card, calibration using user-supplied real height, and a hybrid cross-checking mode equipped with automatic fallback when the reference object is occluded or absent. Extracted measurements must cover front shoulder width, back width, torso length, and primary body circumferences for direct comparison against tape measurements.
+
+\textbf{Objective 2} is to enforce size transparency from fit assessment through visual rendering. Against real garment size specifications, the system must classify fit per body zone, prioritize avoiding tight recommendations, and report an explainable confidence score broken down by contributing factors. When compositing the selected garment onto the front view, its rendered pixel dimensions must follow the physical size specification directly so that true-scale rendering contrasts clearly against conventional auto-stretch behavior.
+
+\textbf{Objective 3} is to ensure fully local CPU execution following privacy-by-design principles alongside controlled quantitative evaluation. Input images must be processed strictly in memory without saving raw user copies to disk, exported visual diagnostics must automatically blur sensitive regions, and controlled experiments must measure anthropometric error, seam smoothness, and per-stage latency to assess feasibility for future real-time operation.
+
+With respect to scope, this project explicitly separates the implemented prototype from future extensions. Within this course project, the system is developed as a static-image prototype for upper-body shirts, taking three views comprising front, side, and back photographs together with a flat-lay garment image. Challenging indoor conditions such as loose clothing, occluded reference objects, and non-standard poses are intentionally tested to identify operating boundaries. Extensions including live webcam video processing, lower-body garments, three-dimensional cloth wrinkle simulation, and large-scale multi-gender dataset collection are designated as future work.
+
+% ===========================================================================
+\subsection{\textbf{Report Structure}}
+\label{sec:structure}
+
+The remainder of this report comprises five chapters and two appendices. Chapter~\ref{sec:background} reviews classical computer vision foundations from the CO3057 curriculum, lightweight single-stage pose estimation and segmentation models for CPU execution, and related literature on virtual try-on and image-based body measurement to identify the research gap. Chapter~\ref{sec:method} specifies functional, non-functional, privacy, and data requirements alongside evaluation metrics, formalizes the calibration, multi-view measurement, fit scoring, and true-scale warping problems, and presents the overall system architecture. Chapter~\ref{sec:impl} details the software stack, repository layout, module-level implementation from preprocessing through compositing and anonymization, and automated test verification on synthetic data. Chapter~\ref{sec:experiments} describes the experimental setup and presents quantitative and qualitative findings across five controlled experiments on real indoor photographs, followed by a candid analysis of failure cases and limitations. Chapter~\ref{sec:conclusion} summarizes the work, assesses each objective against empirical evidence, distills key technical findings, and outlines future directions. Finally, Appendix~\ref{sec:appendix-a} provides repository access and reproduction commands, while Appendix~\ref{sec:appendix-b} discloses the scope and verification of AI-assisted tooling used during development.
